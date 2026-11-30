@@ -1,7 +1,7 @@
 # MCP API — single-tool model
 
 **Endpoint:** `https://agentstack.tech/mcp`  
-**Tool:** `agentstack.execute` (alias `agentstack_execute` on `tools/call`)  
+**Tools:** `agentstack.execute` (alias `agentstack_execute` on `tools/call`) and read-only `agentstack.read` (same batch body; wire schema points at execute for option keys; mutate steps are rejected)  
 **Catalog:** `GET /mcp/actions` (`catalog_etag` in JSON; `ETag` / `If-None-Match` / `?since_etag=` → 304; `?delta=1` for partial refresh)
 
 MCP is the primary integration channel for AI agents. One JSON-RPC tool runs batched **steps**; each step uses a canonical **action** id from the live catalog.
@@ -46,12 +46,24 @@ Direct REST batch (same semantics): `POST /mcp` with body `{ "steps": [...], "op
 
 GPT Actions use `{ "tool": "<action>", "params": {} }` — normalized to steps server-side.
 
+## Self-description (`core.mcp.self_description.gen1`)
+
+Per-action wire matches MCP `discovery.describe` projection (not legacy `to_dict()`).
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /mcp/actions/{action_name}` | Single action schema; query `density` / `descriptor` / `detail` (`slim\|default\|full`; `summary`→`slim`); optional `expand=`, `action_params=` (JSON) |
+| `GET /mcp/tools/{tool_name}` | Same as above for canonical MCP actions; `agentstack.execute` uses `density=full` for fat execute schemas |
+| `GET /mcp/organs` | Organ-level capability descriptors (`core.composition.organ_descriptor.gen1`) |
+
+**Density:** `slim` — minimal params + effect for cold agents; `default` — `params_compact` + effect + capability slice; `full` — instruction slice, errors map, examples. Invalid mode returns HTTP **400** `contract` with `allowed_detail` (parity with MCP `discovery.describe`). Typos are not coerced to `default`.
+
 ## Discovery
 
 | Endpoint | Purpose |
 |----------|---------|
 | `GET /mcp` | Root pointers + onboarding metadata |
-| `GET /mcp/actions` | Full action catalog (`outputSchema` per action when declared); body includes `catalog_etag` |
+| `GET /mcp/actions` | Action catalog; `?schemas=none\|public\|hot\|all`; filters `domain`, `q`, `effect_kind`; body includes `catalog_etag` |
 | `GET /mcp/actions?since_etag=<etag>` | 304 when catalog unchanged (header `ETag` or query param) |
 | `GET /mcp/actions?since_etag=<stale>&delta=1` | Partial delta when prior revision known; else full catalog + `delta_fallback: revision_unknown` |
 | `GET /mcp/actions/summary` | Count only |

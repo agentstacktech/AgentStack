@@ -10,7 +10,7 @@ AgentStack offers multiple subscription tiers to meet different user needs, from
 
 Two planes. Current prices and limits: [agentstack.tech/pricing](https://agentstack.tech/pricing).
 
-**Personal** (the user, not a project): Free, Premium $15, VIP $45. They grant personal AI energy, personal files, and personal project slots (5 / 25 / 99). Business projects do not use those slots.
+**Personal** (the user, not a project): Free, Spotlight $15 ($108/year), VIP $45. Legacy Premium $15 remains for active subscribers. They grant personal files, personal project slots (5 / 15 / 99), and optional **project beams** (Spotlight 1, VIP 2) that turn on Launch **feature gates** on one owned project without raising API/Logic quotas. Business projects do not use personal slots.
 
 **Business** (the business and the projects inside it): Free, Launch $29 (`starter`), Business $69 (`basic`), Scale $199 (`pro`), Enterprise custom. There is no cap on how many projects you add. Active projects are how many run at once (Free 1, Launch 3, Business 3, Scale 15).
 
@@ -18,11 +18,11 @@ The stored string `business` still means enterprise until the legacy rewrite. Do
 
 ## Tier Comparison
 
-| Feature | Anonymous | FREE | LAUNCH | BUSINESS | SCALE | PREMIUM | VIP | ENTERPRISE |
-|---------|-----------|------|--------|----------|-------|---------|-----|------------|
-| **Price** | $0 | $0 | $29/mo | $69/mo | $199/mo | $15/mo | $45/mo | Custom |
-| **Plane** | — | both | business | business | business | personal | personal | business |
-| **Personal projects** | 0 | 5 | 5 | 5 | 5 | 25 | 99 | 5 |
+| Feature | Anonymous | FREE | LAUNCH | BUSINESS | SCALE | SPOTLIGHT | PREMIUM (legacy) | VIP | ENTERPRISE |
+|---------|-----------|------|--------|----------|-------|-----------|------------------|-----|------------|
+| **Price** | $0 | $0 | $29/mo | $69/mo | $199/mo | $15/mo | $15/mo | $45/mo | Custom |
+| **Plane** | — | both | business | business | business | personal | personal | personal | business |
+| **Personal projects** | 0 | 5 | 5 | 5 | 5 | 15 | 25 | 99 | 5 |
 | **Active projects** | 1 | 1 | 3 | 3 | 15 | — | — | unlimited |
 
 Included API, Logic Engine, members, and project storage stay on the business plane. Read them from the catalog above, not from a second table. Sandbox quotas: [SANDBOX_AND_ENVIRONMENTS.md](../SANDBOX_AND_ENVIRONMENTS.md).
@@ -163,7 +163,7 @@ Packages are one-time purchases that add capacity to the business plan. Projects
 
 ### PREMIUM / VIP (personal plane)
 
-**Best for:** Power users — personal AI energy, personal files, and personal project slots (5 / 25 / 99). Does **not** raise Logic Engine, API, members, or project storage on business projects.
+**Best for:** Power users — personal AI energy, personal files, and personal project slots (free 5, spotlight 15, legacy premium 25, vip 99). Does **not** raise Logic Engine, API, members, or project storage on business projects. Spotlight adds feature gates on one owned Free project.
 
 ### ENTERPRISE Tier
 
@@ -225,10 +225,11 @@ POST /api/auth/convert-anonymous
 {
   "user_api_key": "anon_ask_...",
   "name": "John Doe",
-  "email": "john@example.com",
-  "password": "secure_password"
+  "email": "john@example.com"
 }
 ```
+
+Password is optional. Agents send `auth.email_otp.send` with `purpose=convert`, then `auth.email_otp.login`. The same key stays active.
 
 ### From FREE to Paid Tiers
 

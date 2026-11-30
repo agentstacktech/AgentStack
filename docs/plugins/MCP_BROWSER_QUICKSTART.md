@@ -11,9 +11,9 @@
 Terminal or any HTTP client:
 
 ```bash
-curl -s -X POST https://agentstack.tech/mcp/tools/projects.create_project_anonymous \
+curl -s -X POST https://agentstack.tech/mcp \
   -H "Content-Type: application/json" \
-  -d '{"params": {"name": "My AI Project"}}'
+  -d '{"tool": "projects.create_project_anonymous", "params": {"name": "My AI Project"}}'
 ```
 
 The response returns `user_api_key` or `project_api_key` at the **top level**, plus neutral `bootstrap` metadata (which headers to set — no duplicated secrets in instructions).

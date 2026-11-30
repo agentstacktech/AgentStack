@@ -32,7 +32,7 @@
 - Payments disabled
 
 **Conversion:**
-- Use `auth.convert_anonymous_user` to convert to FREE tier
+- Use `auth.email_otp.send` with `purpose=convert`, then `auth.email_otp.login`. The same key stays valid.
 - After conversion all limits increase to FREE tier
 
 **Usage:**

@@ -8,7 +8,7 @@ The **Anonymous** tier is a restricted subscription tier designed for anonymous 
 
 - **No registration required** - Users can start using AgentStack immediately
 - **Automatic account creation** - Anonymous users are created automatically when using `/api/projects/anonymous`
-- **Conversion to full account** - Users can convert to the FREE tier at any time by providing name, email, and password
+- **Conversion to full account** - A one-time code (`purpose=convert`) or `POST /api/auth/convert-anonymous`. A password is optional. The same API key stays valid.
 - **Strict limits** - Significantly lower limits than the FREE tier to encourage conversion
 
 ## Limits
@@ -67,7 +67,7 @@ POST /api/projects/anonymous
   "project_id": 1234,
   "user_id": 5678,
   "user_api_key": "anon_ask_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-  "project_api_key": "ask_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "project_api_key": "anon_ask_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "session_token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "project": {
     "id": 1234,
@@ -82,20 +82,21 @@ When anonymous users exceed their limits or want to upgrade, they can convert to
 
 ### Conversion Endpoint
 
+Agents use `auth.email_otp.send` with `purpose=convert` and the same `X-API-Key`, then `auth.email_otp.login`. HTTP convert stays for apps. `password` may be omitted. The key is not deactivated. `project_api_key` in the create response is the same string as `user_api_key`. FREE `max_projects` is `-1`.
+
 ```bash
 POST /api/auth/convert-anonymous
 {
   "user_api_key": "anon_ask_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "name": "John Doe",
-  "email": "john@example.com",
-  "password": "secure_password"
+  "email": "john@example.com"
 }
 ```
 
 ### What Happens During Conversion
 
 1. **User data updated** - `is_anonymous` flag is set to `false`
-2. **Email and password added** - User can now log in with email/password
+2. **Email attached** - A password is optional. The same API key stays active.
 3. **Subscription upgraded** - User is automatically moved to FREE tier
 4. **Limits increased** - All limits are increased to FREE tier levels:
    - Logic Engine calls: 1,000 → 10,000/month
@@ -128,6 +129,8 @@ When an anonymous user exceeds their limits, the API returns a 429 error with co
   "current": 1001,
   "requires_conversion": true,
   "conversion_url": "/api/auth/convert-anonymous",
+  "conversion_mcp": "auth.email_otp.send",
+  "conversion_purpose": "convert",
   "conversion_message": "Please convert to full account to increase limits. Anonymous users are limited to 1,000 Logic Engine calls per month."
 }
 ```
@@ -173,7 +176,7 @@ When an anonymous user attempts a blocked operation, the API returns a 403 error
 
 | Feature | Anonymous | FREE |
 |---------|-----------|------|
-| Projects | 1 | 1 |
+| Projects | 1 | unlimited (`max_projects=-1`; one active) |
 | Members per project | 10 | 1,000 |
 | Total members | 10 | 1,000 |
 | API keys | 1 | 2 |
@@ -223,13 +226,13 @@ Limits are enforced at multiple levels:
 
 ### Conversion Process
 
-1. User provides `user_api_key`, `name`, `email`, and `password`
+1. User provides `user_api_key`, `name`, and `email`. `password` may be omitted.
 2. System validates the anonymous API key
 3. System checks if email is already registered
-4. System updates user data: sets `is_anonymous: False`, adds email and password hash
+4. Email is attached. A password hash is stored only when one was sent, and before `is_anonymous` becomes false.
 5. System creates/updates subscription record with `plan_type: "free"`
-6. System creates session for converted user
-7. User can now use all FREE tier features
+6. System creates a session. The bearer is `secrets.user_token`.
+7. User can now use all FREE tier features. The same `anon_ask_` key stays active.
 
 ## Related Documentation
 

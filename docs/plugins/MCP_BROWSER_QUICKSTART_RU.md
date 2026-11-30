@@ -10,9 +10,9 @@
 В терминале (или через любой HTTP-клиент):
 
 ```bash
-curl -s -X POST https://agentstack.tech/mcp/tools/projects.create_project_anonymous \
+curl -s -X POST https://agentstack.tech/mcp \
   -H "Content-Type: application/json" \
-  -d "{\"params\": {\"name\": \"Мой AI проект\"}}"
+  -d "{\"tool\": \"projects.create_project_anonymous\", \"params\": {\"name\": \"Мой AI проект\"}}"
 ```
 
 В ответе на верхнем уровне будут **`user_api_key`** / **`project_api_key`** и нейтральный объект **`bootstrap`** (какие заголовки использовать — без дублирования секретов в тексте инструкций).

@@ -3,9 +3,9 @@
 > **Integrator reference.** Action IDs match `GET https://agentstack.tech/mcp/actions`. Tenant-facing catalog only; platform-operator actions are omitted.
 
 - Source: in-process `mcp.routes._build_mcp_actions_catalog_payload`
-- Generated: 2026-11-20 08:52 UTC
+- Generated: 2026-11-30 11:51 UTC
 - Audience: **public (tenant only)**
-- Total actions: **953**
+- Total actions: **959**
 - Gene: `repo.plugins.capability_routing.gen1` · `docs.public.classification.gen1`
 
 <!-- BEGIN:AUTOGEN-CAPABILITY-MATRIX -->
@@ -118,9 +118,9 @@
 | `analytics.bump` | `analytics` | Increment analytics day-ring counters (catalog keys only: ae, ee, pe, rc, ec, eo, ev.*). Prefer organic writers; use for tests or manual corrections. |
 | `analytics.events.list` | `analytics` | List product analytics events for a project (same rows as GET /api/analytics/events). Not included in analytics.project_snapshot. |
 | `analytics.get_metrics` | `analytics` | Custom DNA metrics array (data.metrics[]) for a project — not performance KPIs. For dashboard KPIs use analytics.project_snapshot. |
-| `analytics.get_usage` | `analytics` | Project activity usage slice (members + API/exec events). Prefer analytics.project_snapshot with include=['activity']. Date filters are accepted for forward-compat but not applied. |
+| `analytics.get_usage` | `analytics` | Project activity usage slice (members + API/exec events). Legacy alias — prefer analytics.project_snapshot with include=['activity'] or include=['usage'] for quotas. Date filters are accepted but not |
 | `analytics.platform_snapshot` | `analytics` | Ecosystem platform rollup (project_id=1) with platform_rollups slice. Alias of analytics.project_snapshot — prefer for operator platform KPIs. period is echoed on the envelope; platform_rollups uses f |
-| `analytics.project_snapshot` | `analytics` | Unified project analytics snapshot: activity, finance, CRM, product events, optional business/bots/hosting slices. Prefer this over analytics.get_usage. |
+| `analytics.project_snapshot` | `analytics` | Unified project analytics snapshot: activity, finance, CRM, product events, optional business/bots/hosting/usage slices. Prefer this over analytics.get_usage. For project usage quotas (tenant ops): in |
 
 ## apikeys (3)
 
@@ -209,7 +209,7 @@
 | `bots.commands.upsert` | `bots_admin` | Merge one or more bot commands by trigger. Never replaces the command list. Use this instead of bots.update when editing /start, /help, or a single handler. |
 | `bots.conversations` | `bots_run` | List bot conversations with handoff/needs_reply enrichment. include_messages returns the session turns the store already keeps (at most 200). |
 | `bots.create` | `bots_admin` | Create a draft bot row (Telegram / WhatsApp / Instagram channel). Fleet shell on business head project_id; pass env_uuid on sandbox fleet steps after generation.fork. Use client_bot_key (tenant-assist |
-| `bots.dlq_archive` | `bots_admin` | Cancel DLQ rows by last_error substring. Does not replay them. |
+| `bots.dlq_archive` | `bots_admin` | Cancel DLQ rows by last_error substring or single item_id. Does not replay them. |
 | `bots.dlq_list` | `bots_run` | List bot queue DLQ items before replay. Queue plane is production runtime — not sandbox 8DNA slice; home/env_uuid on fleet DNA tools do not apply here. |
 | `bots.dlq_replay` | `bots_admin` | Replay one DLQ item after fixing root cause. |
 | `bots.ensure_mentor_commands` | `bots_admin` | Heal mentor /start+/menu+/operator commands + inline buttons (idempotent). |
@@ -464,19 +464,22 @@
 | `data_access.set_triggers` | `data_access_admin` | Upsert ``field_triggers`` for one resource. **triggers** is a map ``field_pattern → [trigger_def, …]`` (patterns like ``status``, ``config.**``, ``*``). |
 | `data_access.test_mask` | `mcp_read` | Preview what fields a given role can read/write in a resource. |
 
-## diagnostics (9)
+## diagnostics (12)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
 | `diagnostics.consistency.scan` | `admin.read` | Scan integrity; set sync_plan=true to append findings as plan tasks (default read-only). |
 | `diagnostics.gene_token_query` | `admin.read` | GTPI bool query against process-local gene token lexicon. |
 | `diagnostics.neural_graph` | `admin.read` | Neural Visualizer Gen2 snapshot: topology, heat planes (protein/api/dna_query/gene), composition edges, hot_region_hints. Always includes heat_meta (worker layout honesty). Process-local heat; Tier F |
-| `diagnostics.promote_hot_gene` | `admin.write` | Promote a genetic tag's path prefixes into HotProteinRegion for an entity. Modes: warm, pin, prefetch_only. Tier F materialize blocked. |
+| `diagnostics.problems_summary` | `diagnostics_report` | Compact open-problems counts from warmed cache (same data as admin hub slice). Use diagnostics /admin/problems for full rebuild. |
+| `diagnostics.promote_hot_gene` | `admin.write` | Plan static registry paths for a genetic tag. Unscoped planning does not query GTPI or shared co-access paths and does not fill HotProteinRegion; external warm/pin fail with protein_snapshot_required |
 | `diagnostics.release_identity` | `mcp_read` | Platform MCP release stamps (instruction_revision, catalog etag, core version) — W8 drift probe without full consistency.scan. |
 | `diagnostics.report_attach` | `diagnostics_report` | Append a follow-up note to an existing platform report. |
 | `diagnostics.report_get` | `diagnostics_report` | Fetch one platform report by id (ECS body + attachments). |
 | `diagnostics.report_list` | `diagnostics_report` | List platform problem reports (index rows). |
 | `diagnostics.report_update` | `diagnostics_report` | Update platform report status (open, triage, resolved). |
+| `diagnostics.reports.batch_get` | `diagnostics_report` | Fetch up to 20 reports by id in one call (audit N+1 guard). |
+| `diagnostics.reports.ingest_orphans` | `diagnostics_report` | Preview or run plan_ingest for open reports lacking WG links (default dry_run=true, max 20 ids). |
 
 ## discovery (12)
 
@@ -619,7 +622,7 @@
 | `guidance.start_path` | `mcp_read` | Alias for guidance.start_session — start a Platform Compass guided path on the server. Prefer this name in agent playbooks; identical parameters and response. |
 | `guidance.start_session` | `mcp_read` | Start a Platform Compass guidance session on the server (8DNA data.guidance). Use with messaging-channel-bot for cross-device resume. |
 
-## hosting (63)
+## hosting (64)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
@@ -640,6 +643,7 @@
 | `hosting.files.put` | `project_admin` | Upload or replace one file in a hosting bucket. Many files: one hosting.deploy_files call. List: hosting.bucket.files.list. |
 | `hosting.gc.ix` | `mcp_read` | Prune orphan hosting_buckets/_ix symlinks (admin diagnostics broken_ix). |
 | `hosting.gc.orphans` | `project_admin` | Remove abandoned _gen staging dirs older than TTL (dry_run default). |
+| `hosting.git.commit` | `mcp_write` | Commit scoped paths in the site journal when the tree is clean aside from those paths. Prefer after hosting.workspace.file.put or patch with git_commit on dirty trees. |
 | `hosting.git.init` | `project_admin` | Init platform git on the protected source folder. Branches dev and main. Post-receive enqueues preview on push to dev and production on push to main — poll hosting.site.build_status; do not assume URL |
 | `hosting.git.log` | `mcp_read` | Paginated git log (main\|dev). Returns task_ids from AgentStack-Task trailers (Work Graph node id). Public changelog.json is the player feed. |
 | `hosting.git.migrate` | `project_admin` | Repair AgentGit journal/worktree/hooks for legacy hosting buckets. |
@@ -659,7 +663,7 @@
 | `hosting.release.patch` | `project_admin` | Update release metadata (label and/or pinned flag). |
 | `hosting.release.promote` | `project_admin` | Promote a release snapshot to the live site bucket and publish. |
 | `hosting.release.snapshot` | `project_admin` | Create immutable snapshot (archive bucket copy) for a site. |
-| `hosting.site.build` | `project_admin` | Run site.build.yaml in bucket workspace into staging; default async. Before compile, .gitmodules URLs under agentstack.tech/api/git/ are symlinked to the canonical _sources journal. This step does not |
+| `hosting.site.build` | `project_admin` | Run site.build.yaml in bucket workspace into staging; default async. target=dev → preview /s/{project_id}/{bucket}--dev/. target=prod rebuilds main only — after green dev use hosting.git.promote_branc |
 | `hosting.site.build_cancel` | `project_admin` | Cancel a pending or running hosting.site.build job. |
 | `hosting.site.build_status` | `mcp_read` | Poll async hosting.site.build job by job_id. |
 | `hosting.site.delete` | `project_admin` | Remove a hosted site bucket (same as REST DELETE /api/hosting/buckets/{bucket_id}). |
@@ -803,11 +807,12 @@
 | `knowledge.registry.upsert` | `bots_run` | Upsert registry metadata for FAQ/guide documents. |
 | `knowledge.retrieve.probe` | `bots_run` | Hybrid retrieval probe (no LLM) — top doc_ids for a query. |
 
-## logic (19)
+## logic (20)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
 | `logic.attach_template` | `logic_write` | Install a template from the built-in catalog into the current project. |
+| `logic.blueprints_catalog` | `mcp_read` | List built-in logic blueprint templates (read-only; use attach_template to install). |
 | `logic.create` | `logic_write` | Create new Logic Engine rule for project. |
 | `logic.delete` | `logic_write` | Delete a Logic Engine rule. |
 | `logic.diff_versions` | `mcp_read` | Diff two rule versions. Returns delta only. A long old or new value is an envelope preview, not the leaf. Roll back with logic.restore_version. |
@@ -1243,11 +1248,12 @@
 | `stream.relay.list_rooms` | `social_read` | List stream relay rooms for the active project (same service as REST GET /api/stream-relay/rooms). |
 | `stream.relay.ws_ticket` | `mcp_read` | Mint a short-lived JWT for wss://…/api/stream-relay/ws/rooms/{room_id}?token=… Do not put API keys in the WS query. Polling fallback: rooms.poll_events. |
 
-## system (2)
+## system (3)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
 | `system.ping` | `—` | Health check tool — always succeeds, no authentication required. |
+| `system.ready` | `mcp_read` | Kubernetes-style readiness mirror of GET /api/ready — DB, drain, deferred routers, lag gate. |
 | `system.version` | `mcp_read` | Platform core version string (deploy probes; prefer over removed legacy aliases). |
 
 ## time (3)

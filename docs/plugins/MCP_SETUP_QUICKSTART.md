@@ -49,13 +49,25 @@ curl -s https://agentstack.tech/mcp/actions/summary
 
 API key variant — replace `Authorization` with `"X-API-Key": "ask_..."`.
 
+**Cursor agents (Composer / MCP tool calls):**
+
+| Symptom | Cause | Fix |
+|---------|--------|-----|
+| Dynamic tools list only `mcp_auth` | Unsigned server (no Bearer / Connect) | Plugin → AgentStack MCP → **Connect**, or `/agentstack-authorize`, then **Reload Window** |
+| `user-agentstack` namespace missing | No `mcpServers.agentstack` in `~/.cursor/mcp.json` | Device Code or API key block above |
+| `CallDynamicTool` fails on namespace `agentstack` | Wrong namespace | Use **`user-agentstack`** (Cursor prefixes `user-` + json key `agentstack`). Tool name: **`agentstack.execute`** |
+
+Do **not** call Cursor `mcp_auth` from the agent for plugin Connect — the user clicks **Connect** (G-A174).
+
 **More:** [cursor-plugin MCP_QUICKSTART](https://github.com/agentstacktech/cursor-plugin/blob/main/MCP_QUICKSTART.md) · [LOCAL_INSTALL](https://github.com/agentstacktech/cursor-plugin/blob/main/LOCAL_INSTALL.md)
 
 ---
 
 ## 3. Claude Code
 
-After installing the Claude plugin, run `/agentstack:login` (Device Code), or:
+The plugin ships `.mcp.json` with `type: http` and `https://agentstack.tech/mcp`. Install the plugin, then `/mcp` and finish OAuth. A URL without `type` is skipped as local stdio.
+
+Bearer fallback (this header disables Claude's OAuth prompt):
 
 ```bash
 claude mcp add agentstack --transport http https://agentstack.tech/mcp \
@@ -79,7 +91,20 @@ Verify: `claude mcp list` then `/mcp` in chat.
 
 ## 4. VS Code
 
-Install the AgentStack extension from the marketplace, open the command palette → **AgentStack: Sign in** or paste an API key into SecretStorage.
+Install the AgentStack extension, then **AgentStack: Sign in with Device Code**. The extension calls `https://agentstack.tech/mcp`.
+
+Native Copilot MCP (`type` is required):
+
+```json
+{
+  "servers": {
+    "agentstack": {
+      "type": "http",
+      "url": "https://agentstack.tech/mcp"
+    }
+  }
+}
+```
 
 **More:** [vscode-plugin MCP_QUICKSTART](https://github.com/agentstacktech/vscode-plugin/blob/main/MCP_QUICKSTART.md)
 
@@ -102,9 +127,9 @@ No local `mcp.json` — configure inside the chat product:
 For GPT Actions, scripts, or any key-based client **before** you have an account:
 
 ```bash
-curl -s -X POST https://agentstack.tech/mcp/tools/projects.create_project_anonymous \
+curl -s -X POST https://agentstack.tech/mcp \
   -H "Content-Type: application/json" \
-  -d '{"params": {"name": "My AI Project"}}'
+  -d '{"tool": "projects.create_project_anonymous", "params": {"name": "My AI Project"}}'
 ```
 
 Response includes top-level `user_api_key` / `project_api_key` and neutral `bootstrap` metadata (header names only — no secrets duplicated in prose).
@@ -144,6 +169,7 @@ curl -s -X POST https://agentstack.tech/mcp \
 |---------|-----|
 | 401 / unauthorized | Re-run Connect or `/agentstack-authorize`; check key at [Profile → API keys](https://agentstack.tech/user/profile?tab=api) |
 | Empty tools list | URL must be `https://agentstack.tech/mcp` (not `/api/...`) |
+| Host says the connector is local, or skips a server that has a URL | The entry has no `type`. Claude Code and similar hosts read that as stdio | Set `type` to `http` or `streamable-http` on `https://agentstack.tech/mcp`. Do not ship a local command |
 | `service_cap_denied` | Widen API key caps or use a key with the needed domain |
 | Stale action names | `GET /mcp/actions` with `If-None-Match` / `catalog_etag`; run `discovery.list` |
 | Cursor plugin missing MCP | Reload Window; click **Connect** on plugin MCP — do not hand-edit plugin `mcp.json` with empty Bearer |

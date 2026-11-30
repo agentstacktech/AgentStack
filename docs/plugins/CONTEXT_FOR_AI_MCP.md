@@ -8,6 +8,8 @@
 
 **Broader context:** [MCP_AND_ECOSYSTEM.md](../MCP_AND_ECOSYSTEM.md) (all channels) · [CONTEXT_FOR_AI.md](CONTEXT_FOR_AI.md) (includes HTTP-only fallback: 8DNA + Protein). Operator access is membership plus `context.project_id` (session table below). Docs navigation is separate from `GET /mcp/actions`.
 
+**Batch semantic anchor:** Mutating or non–`plain_read` steps outside the audit catalog require `options.goal`, `focus_node_id`, or `plan_execute_mode` on `agentstack.execute`. SDK: `withSemanticAnchor(opts, userObjective)` from `@agentstack/sdk` MCP execute helpers.
+
 **Session bootstrap (default for agents):** `GET /mcp/prompts/get?name=agentstack_session_setup` **first** (auth → project → `context.project_id`) → `GET /mcp/ai_prompt?mode=contract` → `POST /mcp/discover/by_intent` when intent is ambiguous → `GET /mcp/actions?schemas=hot` for unfamiliar mutations. Full prompt: `?mode=full` · examples: `/mcp/ai_prompt/examples`.
 
 **Discovery hierarchy (SoT: `instruction_plane.get_onboarding_bundle()`):**
@@ -38,8 +40,21 @@
 | 3 Bind context | Tenant isolation | `context.project_id` on every batch (OAuth often defaults to ecosystem `1`) |
 | 3b Access model | Mutations allowed? | **User-scoped OAuth/PAT/bearer_token:** membership RBAC — set `context.project_id`; **`auth.get_profile.mutation_allowed`**. **Project-scoped API key JWT:** `auth.switch_project` + Bearer. |
 | **4 Work Graph route** | **Route → plan → verify (default for multi-step)** | Prompt **`agentstack_closed_loop_autonomy`** · recipe **`mcp_work_loop_v1`** · `agents.work_next` → follow `packet.next_action` — **before** domain CRUD or `discovery.search` shopping |
-| 5 Domain work | Feature actions | Recipe `mcp_session_setup` then `mcp_read_bootstrap` (includes optional `hosting.project.status` for primary `/s/` URL) or **`agentstack_safe_project_cycle`** (tenant mutations) |
-| 6 Safe cycle (tenant) | Sandbox → promote | Preflight → domain mutate → verify → `generation.diff_vs_prod` → `generation.gates` → `generation.promote` — prompt `agentstack_safe_project_cycle` |
+
+### Surgical loop wire budget (default `options.envelope=compact`)
+
+| Step | Action | Params |
+|------|--------|--------|
+| 1 | `auth.get_profile` | — |
+| 2 | `agents.work_next` | `detail=compact` |
+| 3 | `agents.plan_get` | `detail=compact`, `limit=50`; anchor: `node_id` + `max_depth=0`; subtree: `max_depth=1` (direct children); prompt: `include=["prompt"]` or `detail=body` |
+| 4 | `preflight.check` | `action=agents.plan_patch` (or rely on inline batch preflight) before mutating batches |
+| 5 | `agents.plan_patch` | `ops[]` (≤50); large bodies → `agents.graph_file_put`, not inline prose |
+
+**Batch options:** re-send `options.instruction_hash` when the instruction packet is unchanged; `options.envelope=compact` keeps step `data` (default); `options.envelope=full` only for legacy mirror/debug.
+
+| 6 Domain work | Feature actions | Recipe `mcp_session_setup` then `mcp_read_bootstrap` (includes optional `hosting.project.status` for primary `/s/` URL) or **`agentstack_safe_project_cycle`** (tenant mutations) |
+| 7 Safe cycle (tenant) | Sandbox → promote | Preflight → domain mutate → verify → `generation.diff_vs_prod` → `generation.gates` → `generation.promote` — prompt `agentstack_safe_project_cycle` |
 
 ### Work Graph routing (after `context.project_id` is bound)
 
@@ -150,9 +165,32 @@
 | Storefront / commerce manager | `mcp_hosting_quickstart` | `hosting_readiness` |
 | Knowledge / training mentor | `mcp_knowledge_playground` | — (ingest: `mcp_knowledge_ingest`) |
 | Support bot operator | `mcp_bots_simulate` | `fleet_read` (`bots.get` + simulate; go_live separate) |
-| Business composite operator | `mcp_business_composite_v1` | — (create via Compass `setup-business-head`) |
+| Business composite operator | `mcp_business_composite_v1` | → `mcp_tenant_business_assistant_v1` for full assistant |
+| Tenant business assistant | `mcp_tenant_business_assistant_v1` | prompt `agentstack_tenant_business_assistant` |
 
-Start with `GET /mcp/prompts/get?name=agentstack_session_setup`, then `discovery.recipes` or execute the role `recipe_id` as a guided batch.
+**Tenant assistant execute (after `context.project_id`):**
+
+```json
+{
+  "action": "agentstack.execute",
+  "options": {
+    "recipe_id": "mcp_tenant_business_assistant_v1",
+    "idempotency_key": "tenant-assistant-<stable-id>",
+    "recipe_params": {
+      "head_name": "My Business",
+      "people_organ_name": "Clients",
+      "operator_display_name": "Operator",
+      "telegram_bot_token": "<from @BotFather>"
+    }
+  }
+}
+```
+
+Re-run with the same `options.idempotency_key` skips duplicate `business.create_composite` when checkpoint leaf exists. No `agents.orchestrate` in the default recipe batch.
+
+**Generation branch:** head `auto_generation_mode` on → sandbox fleet steps 7–14 + promote 23–26; off → prod fleet 15–22 only (no promote tail). Step 3 head `preflight.check`; step 5 orchestrator patch is always prod (omit `env_uuid`). Intent `business.assistant.setup` → taxonomy playbook `execute_recipe` after `preflight.check`, not `agents.orchestrate`.
+
+Start with `GET /mcp/prompts/get?name=agentstack_session_setup`, then `GET /mcp/prompts/get?name=agentstack_tenant_business_assistant` or `GET /mcp/recipes?search=business+assistant`.
 
 ---
 
@@ -224,6 +262,8 @@ Use `projects.create_project_anonymous` when the MCP client has no API key yet (
 
 Credentials are returned **once** at the top level. Configure the MCP client or integration to persist headers (env, `mcp.json`, secret store) — do not rely on model memory. Full narrative: `GET /mcp/ai_prompt#anonymous-bootstrap`.
 
+Passwordless upgrade of that key: `auth.email_otp.send` with `purpose=convert`, then ask the human for the code, then `auth.email_otp.login`. The hint text lives in the agent contract (`passwordless_agent_hint`). Do not call `auth.convert_anonymous_user`.
+
 ---
 
 ## Multi-instruction surfaces (where agent guidance lives)
@@ -232,9 +272,11 @@ Credentials are returned **once** at the top level. Configure the MCP client or 
 |---------|---------|--------|
 | `GET /mcp/actions` | Per-action `when_to_use`, `instruction_hint`, `capability_descriptor` | Authoritative action ids; `catalog_etag` + delta. **`when_to_use` SoT:** live `@mcp_tool(capability_descriptor=…)` on handlers; catalog table is a **projection** merged with fixture overlays — not a second registry to edit by hand. |
 | `GET /mcp/prompts/list` · `get` | Named templates (`agentstack_read_bootstrap`, `agentstack_execute_budget`, …) | Opt-in; not embedded in execute results |
+| `GET /mcp/actions` → `execute_budget.packs` | session.v1 / batch.v1 / result.v1 machine-readable packs | Slim tools/list; full contract on catalog, not in every model turn |
 | `GET /mcp/recipes` | Curated multi-step workflows | `POST /mcp/recipes/{id}/validate` for progress |
 | `GET /mcp/ai_prompt` | Narrative playbooks + `#anonymous-bootstrap` | Safe for classifiers — no live secrets |
-| `POST /mcp/discover/by_intent` | Intent → ranked actions + organ hints | Not docs-nav catalog |
+| `POST /mcp/discover/by_intent` | Intent → ranked actions + organ hints | Pass JSON `project_id` + `X-Project-ID` when workspace-bound; workflow tail may set `meta.missing_project_hint` without it |
+| `GET /mcp/preflight` · `preflight.check` | Mutation gate + `effect_policy_allowed` | Shared `build_preflight_check_data` spine; optional `goal_text` / fingerprinted `semantic_contract` |
 | Plugin skills / `CONTEXT_FOR_AI_MCP` | Hot-path table, domain routing | Autogen into Cursor/GPT via sync scripts |
 | [MCP_SYNERGIES_AND_INSTRUCTIONS.md](../MCP_SYNERGIES_AND_INSTRUCTIONS.md) | RU synergies + checklists | Points here for EN SoT |
 | [MCP_CLIENT_COMPATIBILITY_MATRIX.md](MCP_CLIENT_COMPATIBILITY_MATRIX.md) | Client auth + transport matrix | Listing / integrator onboarding |
