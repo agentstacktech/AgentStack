@@ -3,12 +3,19 @@
 > **Integrator reference.** Action IDs match `GET https://agentstack.tech/mcp/actions`. Tenant-facing catalog only; platform-operator actions are omitted.
 
 - Source: in-process `mcp.routes._build_mcp_actions_catalog_payload`
-- Generated: 2026-11-30 11:51 UTC
+- Generated: 2026-12-05 05:51 UTC
 - Audience: **public (tenant only)**
-- Total actions: **959**
+- Total actions: **967**
 - Gene: `repo.plugins.capability_routing.gen1` · `docs.public.classification.gen1`
 
 <!-- BEGIN:AUTOGEN-CAPABILITY-MATRIX -->
+
+## a2a (2)
+
+| Action | Required cap | Summary |
+|--------|--------------|---------|
+| `a2a.fetch_card` | `agents_run` | Fetch external A2A agent card (HTTPS JSON). |
+| `a2a.send` | `agents_run` | POST A2A message:send to an external HTTPS agent. |
 
 ## agents (68)
 
@@ -24,7 +31,7 @@
 | `agents.fork` | `agents_admin` | Fork an agent to a new generation (DNA row). |
 | `agents.gates` | `agents_run` | Evaluate promotion gates for an agent. |
 | `agents.get` | `agents_run` | Get a single agent by UUID (default owner=project; personal rows need owner=user). |
-| `agents.graph_file_edit` | `project_admin` | Search/replace on a linked file, upload new blob, swap ref, delete old file. |
+| `agents.graph_file_edit` | `project_admin` | Search/replace on a linked file, upload new blob, swap ref, report old-file cleanup pending. |
 | `agents.graph_file_get` | `storage.read` | Read a graph-linked file card and a text window (no work_next). |
 | `agents.graph_file_list` | `storage.read` | List storage_refs on a node plus storage.list_by_entity(plan_node). |
 | `agents.graph_file_put` | `project_admin` | Upload bytes to storage and append StorageRefV1 on a plan node. |
@@ -40,7 +47,7 @@
 | `agents.orchestrate` | `mcp_read` | Run the project AI orchestrator for a channel (workspace\|messenger\|bot\|mcp\|api). |
 | `agents.plan_apply_affinities` | `project_admin` | Pin affinity hints onto plan DNA. Pass pin_skills and/or pin_genes; at least one must be true. When scope is agent, pass agent_id. |
 | `agents.plan_apply_proposal` | `project_admin` | Apply a planner proposal to the Work Graph with CAS (if_match_revision). Pass proposal from plan_propose and base_graph_revision unchanged. |
-| `agents.plan_archive_branch` | `mcp_write` | Preview or apply archive for a plan subtree (root_id). dry_run=true returns archive_ids and bytes_saved_estimate; apply sends plan_patch archive ops. |
+| `agents.plan_archive_branch` | `mcp_write` | Preview or apply archive for a plan subtree (root_id). dry_run=true returns completed archive_ids and blockers; apply requires every subtree node to be completed. |
 | `agents.plan_claim` | `mcp_write` | Claim pending plan leaves as in_progress for one agent (parallel work, WIP capped). Server-managed on claim: status, agent_id, meta.claimed_at\|lease_until\|heartbeat_at. Preserves title/objective/predi |
 | `agents.plan_compaction_preview` | `mcp_read` | Read-only preview of aged-terminal compaction (same math as agents.graph_health compaction_preview). No DNA write. |
 | `agents.plan_execute` | `project_admin` | Run orchestrator focused on current plan graph (alias for orchestrate with plan focus). Returns plan_revision / completion decision when available. |
@@ -61,7 +68,7 @@
 | `agents.policy_preview` | `agents_run` | Expand AgentPolicy patterns to live MCP actions (preview, no persistence). |
 | `agents.promote` | `agents_admin` | Run auto-promotion gates; may set state to live when metrics pass. |
 | `agents.provider_preflight` | `mcp_read` | Read-only LLM provider snapshot for an agent before enqueue (quota hints, fallbacks). |
-| `agents.reconcile_binding` | `mcp_read` | Validate and repair project orchestrator agent_uuid vs fleet index and lineage. |
+| `agents.reconcile_binding` | `mcp_write` | Validate and repair project orchestrator agent_uuid vs fleet index and lineage. |
 | `agents.rollout_advance` | `agents_admin` | Advance canary rollout step (5→20→50→100). |
 | `agents.run` | `agents_run` | Enqueue an agent run (durable work queue). instruction_slice and recovery_hint use context.locale / instruction_locale. |
 | `agents.run_get` | `agents_run` | Get a run row plus normalized RunDetailDTO for cockpit/audit views. |
@@ -108,7 +115,7 @@
 | `ai_builder.source.get` | `mcp_read` | Read one UTF-8 source file and its sha256. |
 | `ai_builder.source.list` | `mcp_read` | List React source files under the project App Studio tree (src/** and related). Not hosting /s/ bucket bytes. |
 | `ai_builder.source.patch` | `project_admin` | Patch one source file by replacements, a whole function, full content, or a unified diff. Never enqueues a build. Do not patch the published assets/index-*.js bundle. |
-| `ai_builder.source.put` | `mcp_read` | Create or replace one source file. Does not start Vite. |
+| `ai_builder.source.put` | `project_admin` | Create or replace one source file. Does not start Vite. |
 
 ## analytics (7)
 
@@ -167,7 +174,7 @@
 | `auth.switch_project` | `—` | Rebind working project on the same identity session when mutation_allowed is false; for user-scoped Bearer prefer context.project_id / X-Project-ID without a new login. |
 | `auth.update_profile` | `project_admin` | Update user profile. |
 
-## bots (63)
+## bots (64)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
@@ -192,6 +199,7 @@
 | `bots.bus.health` | `bots_run` | Message-bus ops health: queues + channel capabilities. |
 | `bots.bus.inbox` | `bots_run` | Alias: bots.conversations with reply_for (mailbox pull). With reply_for_scope=pending and include_messages=true, returns only unacked inbound turns for that handle — not the full session transcript. |
 | `bots.bus.inbox_counts` | `bots_run` | Full inbox index counts for tab badges (handoff, needs_reply, agent_mailbox, …). |
+| `bots.bus.inbox_operator_intake` | `bots_run` | Poll all operator mailboxes in one call (cursor-ops + cursor-deploy + legacy display slugs). Phase 0 intake — do not rely on a single-handle bots.bus.inbox when auditing bus backlog. |
 | `bots.bus.onboard` | `bots_run` | Read-only agent message bus onboarding ladder (prompt, recipes, verify). |
 | `bots.bus.platform_agent.get` | `bots_run` | Read platform_agent.enabled from message_bus DNA leaf. |
 | `bots.bus.platform_agent.set` | `bots_run` | Set platform_agent.enabled on message_bus DNA leaf. |
@@ -288,14 +296,14 @@
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
-| `channels.create_bind_link` | `mcp_read` | Self-serve Telegram deep link (/start bind_*) for the signed-in user. |
-| `channels.delete_source` | `mcp_read` | Remove a notification source by id. |
-| `channels.deliver` | `mcp_read` | Send via unified channel plane (same bus as notifications.deliver). |
+| `channels.create_bind_link` | `mcp_write` | Self-serve Telegram deep link (/start bind_*) for the signed-in user. |
+| `channels.delete_source` | `mcp_write` | Remove a notification source by id. |
+| `channels.deliver` | `mcp_write` | Send via unified channel plane (same bus as notifications.deliver). |
 | `channels.delivery_snapshot` | `mcp_read` | Reachability snapshot: recent receipts, failed subset, and can_deliver flags (same as GET /users/me/notification-delivery-status). |
 | `channels.delivery_status` | `mcp_read` | Read delivery receipts for a correlation_key from user DNA. |
 | `channels.digest_depth` | `mcp_read` | Pending quiet-hours / digest_mode queue depth (same as GET /users/me/notify-digest-depth). |
-| `channels.enroll_source` | `mcp_read` | Upsert a notification source (bot channel, web_push, email enrollment). |
-| `channels.flush_digest` | `mcp_read` | Flush pending quiet-hours / digest notifications for the signed-in user. |
+| `channels.enroll_source` | `mcp_write` | Upsert a notification source (bot channel, web_push, email enrollment). |
+| `channels.flush_digest` | `mcp_write` | Flush pending quiet-hours / digest notifications for the signed-in user. |
 | `channels.list_event_triggers` | `mcp_read` | Catalog of normalized channel neural_event kinds for Logic subscriptions. |
 | `channels.list_failed_deliveries` | `mcp_read` | Recent failed/skipped delivery receipts for the user. |
 | `channels.list_identities` | `mcp_read` | List linked bot channel identities for the signed-in user. |
@@ -304,7 +312,7 @@
 | `channels.setup` | `mcp_read` | Guided notification channel setup (recipe mcp_notify_channels_v1 ladder). |
 | `channels.source_health` | `mcp_read` | Health for one enrolled notification source (REST GET /users/me/notification-sources/{source_id}/health). |
 | `channels.sources_health` | `mcp_read` | Batch health for all enrolled notification sources (same as GET /users/me/notification-sources/health). |
-| `channels.test_delivery` | `mcp_read` | Enqueue a short test message on one channel (self or admin). |
+| `channels.test_delivery` | `mcp_write` | Enqueue a short test message on one channel (self or admin). |
 
 ## checklist (5)
 
@@ -353,11 +361,12 @@
 | `commerce.storefront.seed_plan` | `payments` | Dry-run Storefront Studio seed — compose asset/listing drafts and guidance hints. Mirrors POST /api/commerce/storefront/seed/plan. |
 | `commerce.storefront.seed_undo` | `payments` | Undo a prior seed run — cancel listings and remove from storefront index. Mirrors POST /api/commerce/storefront/seed/undo. |
 
-## commerce_rest (53)
+## commerce_rest (54)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
-| `rest.auth.hosted_app_session` | `—` | Mint hosted_app cookie after REST login — required before /s/{project_id}/mcp (not operator Bearer). |
+| `commerce_rest.listings.list` | `—` | Semantic alias for marketplace listings (REST-only; use discovery.list domain=commerce_rest). |
+| `rest.auth.hosted_app_session` | `—` | Mint hosted_app cookie after REST login — required before /s/{project_id}/mcp (not operator Bearer). Request: Authorization Bearer from POST /api/auth/login (or guest JWT from anonymous provision); bo |
 | `rest.commerce.cart.apply_coupon` | `—` | Apply or clear coupon on authenticated cart (listing scope enforced). |
 | `rest.commerce.cart.checkout` | `—` | Create checkout session from cart (wallet_internal or payments_fiat rail). |
 | `rest.commerce.checkout.confirm_session` | `—` | Confirm checkout session (wallet_internal or payments_fiat rail). 402 insufficient_balance, 409 partial_failure — use Idempotency-Key. |
@@ -492,7 +501,7 @@
 | `discovery.get_platform_surfaces` | `—` | List canonical platform routes from generated platform-surface-audit.json. |
 | `discovery.instruction_get` | `—` | Fetch MCP instruction/playbook text by id (read-only). |
 | `discovery.job_status` | `—` | Poll an async agentstack.execute job (options.async=true). Cheap. Use after a multi-step heavy batch; do not re-run bots.simulate to check status. |
-| `discovery.list` | `—` | List MCP actions — default compact page (50 rows). Set full_catalog=true for the full GET /mcp/actions body (~900 tools). Includes execute_budget (sync 60s / one heavy LLM step) and write_modes (merge |
+| `discovery.list` | `—` | List MCP actions — default compact page (25 rows; max 50). Set full_catalog=true for the full GET /mcp/actions body (~900 tools). Includes execute_budget (sync 60s / one heavy LLM step) and write_mode |
 | `discovery.recipes` | `—` | List onboarding MCP recipes (instruction plane SoT). |
 | `discovery.search` | `—` | Compact catalog search — returns ≤50 matching actions (not full discovery.list). Rows omit JSON schemas unless schemas_mode is set. Instruction text is one locale. |
 | `discovery.status` | `—` | Registry status — version, catalog etag, action/domain/recipe totals. |
@@ -590,8 +599,8 @@
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
-| `genetic.reindex` | `project_admin` | Rebuild genetic snapshot leaves from git journal paths. Respects generation sandbox when env_uuid is set or auto_generation forks active. |
-| `genetic.search` | `mcp_read` | Search tenant genome nodes by tokenized query (tag, title, paths). |
+| `genetic.reindex` | `project_admin` | Rebuild genetic snapshot leaves from the project-owned Hosting git journal. Respects generation sandbox when env_uuid is set or auto_generation forks active. |
+| `genetic.search` | `mcp_read` | Search tenant genome nodes by tokenized query (tag, title, paths). An exact tag match is ranked first; match_state distinguishes exact, related, and absent. |
 | `genetic.snapshot.get` | `mcp_read` | Read derived genetic navigation graph for a project (ecosystem.genetic 8DNA leaves). Text SoT is in git; this is the cached graph for UI and agents. |
 
 ## goals (4)
@@ -626,7 +635,7 @@
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
-| `hosting.bucket.file.get` | `mcp_read` | Read a bucket file. UTF-8 text is a window only past 64000 characters (offset). Base64 is the file read, max 2MB. |
+| `hosting.bucket.file.get` | `mcp_read` | Read a bucket file. UTF-8 text is a window only past 64000 characters (offset). Base64 is the file read, max 8MiB. |
 | `hosting.bucket.file.import_url` | `project_admin` | Fetch one HTTPS asset and write it into a hosting bucket path (SSRF-safe). For dist/site ZIP or git repos use hosting.site.import_archive with source_url instead. |
 | `hosting.bucket.file.patch` | `project_admin` | Edit one UTF-8 file. Pass bucket_id (project 1 has many sites; omit only for the primary). write_mode=search_replace + replacements [{find, replace}] for a small edit. write_mode=replace (alias conten |
 | `hosting.bucket.file.rename` | `project_admin` | Rename or move a file within a bucket. |
@@ -638,7 +647,7 @@
 | `hosting.content.patch` | `project_admin` | Patch content/site.yaml (or other YAML path) via structured path/value writes. |
 | `hosting.demo.status` | `mcp_read` | Public demo hosting pool status (enabled, depth, sandbox project id). |
 | `hosting.demo_store.status` | `mcp_read` | Golden promo demo-store vitrine: catalog row count on sandbox, published build id, manifest bucket (`frontend.commerce.hosted_storefront.gen1`). |
-| `hosting.deploy_files` | `project_admin` | Batch-upload files to a bucket and optionally publish (max 50 files per call, 2MiB inline per file). Large trees: chunk with finalize=false (server returns upload_session_id), then repeat with same up |
+| `hosting.deploy_files` | `project_admin` | Batch-upload files to a bucket and optionally publish (max 50 files per call, 8MiB inline per file). Large trees: chunk with finalize=false (server returns upload_session_id), then repeat with same up |
 | `hosting.domain.connect` | `project_admin` | Alias of hosting.site.settings.patch for mount_apex_hosts on an already-served host. |
 | `hosting.files.put` | `project_admin` | Upload or replace one file in a hosting bucket. Many files: one hosting.deploy_files call. List: hosting.bucket.files.list. |
 | `hosting.gc.ix` | `mcp_read` | Prune orphan hosting_buckets/_ix symlinks (admin diagnostics broken_ix). |
@@ -649,13 +658,13 @@
 | `hosting.git.migrate` | `project_admin` | Repair AgentGit journal/worktree/hooks for legacy hosting buckets. |
 | `hosting.git.promote_branch` | `project_admin` | Land any journal branch on dev (preview) or fast-forward main for production. target=dev merges ref onto refs/heads/dev and enqueues the preview build. target=prod requires the ref already on dev, fas |
 | `hosting.git.pull_upstream` | `project_admin` | Fast-forward optional upstream into platform git. Refuses a dirty tree. Token is not stored in the site leaf. Then build target=dev yourself. |
-| `hosting.git.status` | `mcp_read` | Git status of the protected source tree. |
+| `hosting.git.status` | `mcp_read` | Git status of the protected source tree with DEV build status only. Use hosting.site.build_status for an exact job, including PROD jobs. |
 | `hosting.project.set_primary_site` | `project_admin` | Set the project's primary public site URL when multiple sites exist (PH-18). |
 | `hosting.project.status` | `mcp_read` | Project hosting plane: Host/Sell/Scale ladder, sites summary, next_actions. |
 | `hosting.quota.breakdown` | `mcp_read` | Read-only hosting quota components (live, staging _gen, workspace, archives). |
 | `hosting.quota.recount` | `project_admin` | Reconcile DNA hosting quota with on-disk measure (owner write for apply). |
 | `hosting.release.clone_site` | `project_admin` | Clone a new site from a release snapshot. |
-| `hosting.release.delete` | `project_admin` | Delete an unpinned hosting release (optional bucket purge). |
+| `hosting.release.delete` | `project_admin` | Delete an unpinned, unreferenced hosting release (optional bucket purge). Head/live releases are protected. |
 | `hosting.release.diff` | `mcp_read` | Path-level manifest diff between two immutable release trees. |
 | `hosting.release.download` | `mcp_read` | Release byte manifest + TTL metadata (bulk zip via REST when enabled). |
 | `hosting.release.get` | `mcp_read` | Fetch one hosting release row by release_uuid. |
@@ -715,11 +724,11 @@
 | `integrations.get_scenario` | `mcp_read` | Get integration scenario detail (draft + publish metadata). |
 | `integrations.hydrate_triggers` | `mcp_read` | Hydrate integration trigger registry from connection DNA (cold start recovery). |
 | `integrations.import_connection` | `project_admin` | Import connection from export JSON (optionally with secrets). |
-| `integrations.import_make_commit` | `integrations:write` | Commit Make scenario JSON → installed connection + logic (not dry-run). |
+| `integrations.import_make_commit` | `project_admin` | Commit Make scenario JSON → installed connection + logic (not dry-run). |
 | `integrations.import_make_preview` | `mcp_read` | Dry-run preview: map Make scenario JSON to recipe + logic block draft. |
-| `integrations.import_n8n_commit` | `integrations:write` | Commit n8n workflow JSON → installed connection + logic (not dry-run). |
+| `integrations.import_n8n_commit` | `project_admin` | Commit n8n workflow JSON → installed connection + logic (not dry-run). |
 | `integrations.import_n8n_preview` | `mcp_read` | Preview n8n workflow JSON as AgentStack steps. Does not install or run it. |
-| `integrations.import_zapier_commit` | `integrations:write` | Commit Zapier export JSON → installed connection + logic (not dry-run). |
+| `integrations.import_zapier_commit` | `project_admin` | Commit Zapier export JSON → installed connection + logic (not dry-run). |
 | `integrations.import_zapier_preview` | `mcp_read` | Dry-run preview: map Zapier export JSON to recipe + logic block draft. |
 | `integrations.install_recipe` | `project_admin` | Install a recipe: creates connection + declarative logic rule. |
 | `integrations.list_app_actions` | `mcp_read` | List action definitions for an integration app provider. |
@@ -863,25 +872,25 @@
 | `messaging.mailbox.get` | `social_read` | Read the signed-in user's @agentstack.tech address, aliases, and notify toggles. Only the mailbox leaf is read. The rest of the profile stays in Postgres. |
 | `messaging.mailbox.settings.patch` | `social_read` | Patch notify toggles on the signed-in mailbox: forward_to_canonical, notify_in_app, notify_push, notify_bots. |
 | `messaging.project_mailbox.claim` | `project_admin` | Claim local@agentstack.tech on the project slice (8DNA data.mailbox). REST parity: POST /api/projects/{project_id}/mail/mailbox. Requires project_admin; recipients receive fanout copies in their user |
-| `messaging.project_mailbox.get` | `project_read` | Read the project's shared @agentstack.tech address from the project 8DNA mailbox leaf. REST parity: GET /api/projects/{project_id}/mail/mailbox. |
+| `messaging.project_mailbox.get` | `project_admin` | Read the project's shared @agentstack.tech address from the project 8DNA mailbox leaf. REST parity: GET /api/projects/{project_id}/mail/mailbox. |
 | `messaging.send_email` | `social_read` | Send email to any address (ecosystem admin). Use template_name + template_data for auth templates. |
 
 ## notifications (12)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
-| `notifications.cancel_push` | `mcp_read` | Cancel pending push items by correlation key prefix. |
-| `notifications.delete_source` | `mcp_read` | Remove a notification source by id (parity with DELETE notification-sources). |
-| `notifications.deliver` | `mcp_read` | Send one notice on email, in-app, web push, webhook, or a bound bot channel (telegram, max, whatsapp, instagram, slack, discord, sms). |
+| `notifications.cancel_push` | `mcp_write` | Cancel pending push items by correlation key prefix. |
+| `notifications.delete_source` | `mcp_write` | Remove a notification source by id (parity with DELETE notification-sources). |
+| `notifications.deliver` | `mcp_write` | Send one notice on email, in-app, web push, webhook, or a bound bot channel (telegram, max, whatsapp, instagram, slack, discord, sms). |
 | `notifications.inbox_list` | `mcp_read` | List Fabric in-app inbox rows for a project (parity with GET /api/notifications/{project_id}). |
 | `notifications.job_status` | `mcp_read` | Status of one outbound or deliver work item by job_id. |
 | `notifications.list_prefs` | `mcp_read` | Messenger prefs plus category×channel matrix and enrolled bot sources. |
-| `notifications.mark_read` | `mcp_read` | Mark one project inbox notification as read (parity with PATCH …/read). |
-| `notifications.register_category` | `mcp_read` | Register a logical push category in user messenger prefs (persisted). |
-| `notifications.send_push` | `mcp_read` | Enqueue OS web push for a user (self or admin). |
-| `notifications.send_with_fallback` | `mcp_read` | Deliver with category fallback chain (security/auth/billing) and in_app escalation when all channels fail. Prefs are read on the server; the profile is not returned. |
+| `notifications.mark_read` | `mcp_write` | Mark one project inbox notification as read (parity with PATCH …/read). |
+| `notifications.register_category` | `mcp_write` | Register a logical push category in user messenger prefs (persisted). |
+| `notifications.send_push` | `mcp_write` | Enqueue OS web push for a user (self or admin). |
+| `notifications.send_with_fallback` | `mcp_write` | Deliver with category fallback chain (security/auth/billing) and in_app escalation when all channels fail. Prefs are read on the server; the profile is not returned. |
 | `notifications.subscribe_push` | `mcp_read` | Returns VAPID status; browser must still call PushManager.subscribe. |
-| `notifications.update_prefs` | `project_admin` | Patch messenger prefs and/or category×channel notification matrix. One channel: patch {category, channel, enabled} calls set_category_channel and does not replace the rest of the matrix. work_graph + |
+| `notifications.update_prefs` | `mcp_write` | Patch messenger prefs and/or category×channel notification matrix. One channel: patch {category, channel, enabled} calls set_category_channel and does not replace the rest of the matrix. work_graph + |
 
 ## operators (2)
 
@@ -896,13 +905,14 @@
 |--------|--------------|---------|
 | `organelle.execute` | `mcp_read` | Invoke a registered organelle op via dispatch (ring_pool / cell_store today; storage & work_queue via related tools). |
 
-## payments (8)
+## payments (9)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
 | `payments.admin.keys_preflight` | `payments` | Ecosystem-only: probe stored AgentPay PSP keys (Stripe Balance.retrieve, Tochka configured). |
 | `payments.admin.put_keys` | `payments` | Ecosystem-only: merge Stripe/Tochka secrets into AgentPay protected.keys.payments. |
 | `payments.create` | `payments` | Create a new payment transaction. |
+| `payments.fiscal.outbox_sweep` | `payments` | Project admin: drain config.fiscal.outbox_queue and run receipt handoff |
 | `payments.get` | `payments` | Payment row by payment_id — status, wallet_credit, soft_currency_grant (IAP L1), amount/currency. Hosted /s/ game buyers: shop.orders.get + checkout resume, not this tool. |
 | `payments.get_balance` | `payments` | Get current wallet balance for a project. |
 | `payments.list_methods` | `mcp_read` | Region-aware checkout methods (card, Pix probe) for hosted IAP UI. Empty methods = no PSP for that currency. |
@@ -1039,16 +1049,16 @@
 | Action | Required cap | Summary |
 |--------|--------------|---------|
 | `scheduler.cancel_task` | `scheduler` | Cancel/remove a scheduler task (removes from pool and disables in database). |
-| `scheduler.clear_pool_tasks` | `scheduler` | Clear all tasks from the execution pool (does not delete from database). |
+| `scheduler.clear_pool_tasks` | `scheduler` | Clear all tasks from the global execution pool (does not delete from database). |
 | `scheduler.create_task` | `scheduler` | Create a new scheduled task for automated execution. |
-| `scheduler.delete_pool_task` | `scheduler` | Remove a specific task from the execution pool (does not delete from database). |
+| `scheduler.delete_pool_task` | `scheduler` | Remove a specific task from the active project's execution pool (does not delete from database). |
 | `scheduler.delete_task` | `project_admin` | Soft-disable alias for scheduler.cancel_task (sets enabled=false; row remains). Prefer scheduler.cancel_task for new agents. |
-| `scheduler.execute_task` | `scheduler` | Execute a scheduled task immediately, bypassing the cron schedule. |
-| `scheduler.get_pool_task_details` | `scheduler` | Get detailed information about a specific task from the execution pool. |
-| `scheduler.get_pool_tasks` | `scheduler` | Get all tasks from the execution pool (in-memory task queue). |
+| `scheduler.execute_task` | `scheduler` | Queue the current task occurrence for immediate worker processing. |
+| `scheduler.get_pool_task_details` | `scheduler` | Get details for a task in the active project from the execution pool. |
+| `scheduler.get_pool_tasks` | `scheduler` | Get tasks from the active project in the in-memory execution pool. A project |
 | `scheduler.get_task` | `scheduler` | Get detailed information about a scheduled task by ID. |
 | `scheduler.list_tasks` | `scheduler` | List all scheduled tasks for a project. |
-| `scheduler.refresh_pool` | `scheduler` | Force a refresh of the scheduler pool from the database. |
+| `scheduler.refresh_pool` | `scheduler` | Force a global refresh of the scheduler pool from the database. This |
 | `scheduler.update_task` | `scheduler` | Update an existing scheduler task (requires write permission). |
 
 ## script (20)
@@ -1101,7 +1111,7 @@
 | `shop.embed.snippet` | `mcp_read` | HTML embed snippet from commerce-surface-snippets fixture for agents. |
 | `shop.enablement.status` | `mcp_read` | Read-only sell gate: live checkout vs sandbox-only blockers. |
 | `shop.entitlements.list` | `mcp_read` | List buyer entitlements for hosted IAP (REST parity). |
-| `shop.fulfill` | `service_internal` | System: fulfill paid order (idempotent). |
+| `shop.fulfill` | `project_admin` | Project administrator: recover fulfillment for a paid order (idempotent). |
 | `shop.orders.cancel` | `payments` | Cancel stuck pending_payment IAP order (buyer-owned). |
 | `shop.orders.get` | `mcp_read` | Poll IAP order status after checkout redirect. |
 | `shop.orders.list` | `mcp_read` | Visitor purchase history (hosted, scoped user_id) — rows include terminal, channel_pass_invites_pending, recovery_hint (buyer-safe). Merchant support tail: attention_only=true (project_admin, omit use |
@@ -1221,24 +1231,27 @@
 | `stackscript.fuel.quote` | `stackscript_read` | Quote a StackScript fuel top-up pack (prepaid VM fuel, not LLM compute credits). |
 | `stackscript.wallet.replay` | `stackscript_admin` | Replay pending wallet_ops from a wallet_repair DNA leaf after script.run wallet_commit_failed. |
 
-## storage (14)
+## storage (17)
 
 | Action | Required cap | Summary |
 |--------|--------------|---------|
 | `storage.admin_list_rows` | `storage.read` | Ecosystem admin: list 8DNA rows with data.ecosystem.storage (project_id, dna_user_id, file counts, bytes). |
 | `storage.admin_reconcile` | `storage.read` | Ecosystem admin (platform hub): fix disk↔8DNA drift for any row. Tenants: use storage.reconcile with scope. |
 | `storage.admin_scan` | `storage.read` | Ecosystem admin (platform hub): compare on-disk files with 8DNA storage registry for (project_id, dna_user_id). Tenants: use storage.scan. |
-| `storage.bind_entity` | `storage.read` | Attach entity_ref to a storage file card. |
-| `storage.delete_file` | `storage.write` | Deletes a file from ecosystem storage (JSON registry + blob). Requires write access for user scope; owner/admin for project scope. |
+| `storage.bind_entity` | `storage.write` | Attach entity_ref to a storage file card. User scope requires project write; project scope requires project owner or admin. |
+| `storage.delete_file` | `storage.write` | Deletes a file from ecosystem storage (JSON registry + blob). Requires write access for user scope; owner/admin for project scope. Graph-owned files stay protected until cross-graph StorageRefV1 refer |
+| `storage.file_transfer_guide` | `storage.read` | Read-only matrix of every supported agent file/image ingress and consume path. Call before choosing storage.upload vs import_from_url vs host batch import. |
 | `storage.get_hub_summary` | `storage.read` | Hub v4 aggregate: permanent/temp totals, hosting bytes, pool cap, sites count. |
 | `storage.get_project_usage_summary` | `storage.read` | Owner/admin: total permanent/temp bytes across all members and project slice, plus project_pool_limit_bytes from the project billing tier. |
 | `storage.get_quota` | `storage.read` | Returns storage quota for the current user or project slice: used/limit bytes, tier_basis (project_owner vs fallback), owner_user_id. Pass project_id or rely on API key / session project. scope=user ( |
 | `storage.import_from_url` | `storage.write` | Server-side HTTPS fetch into ecosystem storage (SSRF-safe, project write cap). Site trees and ZIP dist: hosting.site.import_archive or hosting.bucket.file.import_url. Max 10 MiB per call — same order |
-| `storage.list_by_entity` | `storage.read` | List files bound to an entity_ref. |
+| `storage.import_host_file` | `storage.write` | Import a connector/host file into ecosystem storage before journaling. Pass download_url (and optional file_id/file_name/mime_type) or file_index with top-level batch files / context.host_files. |
+| `storage.import_host_files` | `storage.write` | Batch-import connector/host files into ecosystem storage. Sources: params.files or execute batch host_files / top-level files. One storage card per item (same caps as storage.import_host_file). Sync e |
+| `storage.list_by_entity` | `storage.read` | List files bound to an entity_ref; pass limit and next_cursor to page large results. |
 | `storage.list_files` | `storage.read` | Lists files in an ecosystem storage folder for the current user or project slice. Pass folder key (use '_' for root) or omit to list all folders (heavy). Set include_folders=1 to return folder_index f |
 | `storage.reconcile` | `storage.read` | Project RBAC: fix disk↔8DNA drift for the resolved row (dry_run default true). scope=user requires write; scope=project requires owner/admin. Prefer over storage.admin_reconcile for tenants. |
 | `storage.scan` | `storage.read` | Project RBAC: compare on-disk files with 8DNA storage registry for the resolved row. scope=user (default) scans caller member row; scope=project scans project slice (user_id=0). Prefer over storage.ad |
-| `storage.upload` | `storage.read` | Binary upload uses REST POST /api/storage/upload (multipart/form-data). This MCP action returns the contract + quota gate — call storage.get_quota first. |
+| `storage.upload` | `storage.write` | Prefer storage.import_from_url (HTTPS, no bytes in the prompt) or REST multipart. Without content_base64 this returns the POST /api/storage/upload contract only — not a file_id. content_base64 (≤10 Mi |
 
 ## stream (3)
 

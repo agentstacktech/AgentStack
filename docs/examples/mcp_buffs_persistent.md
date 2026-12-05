@@ -16,7 +16,7 @@ Examples of using MCP tools to apply persistent effects (subscriptions, one-time
 
 ### Example 1: Premium monthly subscription
 
-**Scenario:** Create and apply a monthly subscription with auto-renewal.
+**Scenario:** Create and apply a monthly subscription buff. Automatic recurring billing is not provided by this buff flow.
 
 **Step 1: Create subscription**
 ```json
@@ -394,9 +394,7 @@ Examples of using MCP tools to apply persistent effects (subscriptions, one-time
    {"tool": "buffs.list_active_buffs", "params": {"category": "subscription"}}
    ```
 
-4. **Automate renewal** via scheduler:
-   - Use `scheduler.create_task` for automatic renewal
-   - Check `expires_at` before expiry
+4. **Automatic renewal:** tenant subscription entitlements use the checkout + payment webhook/C24 grant path. A recurring renewal worker is not available as a generic scheduler action; it requires a project-scoped handler, an existing billing capability, canonical project binding, and durable payment idempotency.
 
 5. **Combine buffs** for cumulative effects:
    - Multiple permanent buffs stack
@@ -442,7 +440,7 @@ Applying multiple permanent buffs for cumulative effect:
 
 The final limit will be the sum of all buffs.
 
-### Example: Subscription with auto-renewal
+### Example: Subscription buff with renewal prerequisite
 
 ```json
 [
@@ -451,7 +449,7 @@ The final limit will be the sum of all buffs.
     "params": {
       "entity_id": 123,
       "entity_kind": "user",
-      "name": "Auto-Renewing Subscription",
+      "name": "Monthly Subscription Buff",
       "type": "subscription",
       "duration_days": 30,
       "effects": {"data.features.premium": true},
@@ -471,4 +469,4 @@ The final limit will be the sum of all buffs.
 ]
 ```
 
-Use `scheduler.create_task` to auto-renew via `buffs.extend_buff` every 30 days.
+`buffs.extend_buff` is an MCP operation, not a built-in scheduler action. Do not schedule it as if it charged or renewed a subscription. Use the implemented checkout/webhook entitlement flow; treat automatic recurring billing as a custom-handler prerequisite.

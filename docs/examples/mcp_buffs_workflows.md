@@ -379,9 +379,9 @@ Ready-made workflows and MCP tool combinations for managing buffs.
 
 ## Real-world scenarios
 
-### Scenario 1: SaaS subscription with auto-renewal
+### Scenario 1: SaaS subscription with webhook/C24 entitlement grant
 
-**Task:** Build a subscription system with automatic renewal via scheduler.
+**Task:** Create and apply a subscription buff. Recurring billing is not provided by the scheduler flow in this example.
 
 **Step 1: Create subscription**
 ```json
@@ -412,25 +412,9 @@ Ready-made workflows and MCP tool combinations for managing buffs.
 }
 ```
 
-**Step 3: Configure auto-renewal (via scheduler)**
-```json
-{
-  "tool": "scheduler.create_task",
-  "params": {
-    "project_id": 1,
-    "name": "Auto-renew subscription",
-    "schedule": "0 0 1 * *",
-    "endpoint": "/api/buffs/{buff_id}/extend",
-    "method": "POST",
-    "payload": {
-      "buff_id": "<subscription_buff_id>",
-      "entity_id": 123,
-      "entity_kind": "user",
-      "additional_days": 30
-    }
-  }
-}
-```
+**Step 3: Automatic renewal (implementation prerequisite)**
+
+Do not create a scheduler task with `/api/buffs/{buff_id}/extend`. Scheduler tasks do not call arbitrary endpoints, and `buffs.extend_buff` is not a registered scheduler action. Tenant subscriptions use the checkout + payment webhook/C24 grant path. A separate renewal worker would need a registered project-scoped handler, an existing billing capability, canonical project binding, and a durable idempotency key before it can be scheduled.
 
 ### Scenario 2: Promo campaign for user group
 
@@ -568,7 +552,7 @@ If revert fails (insufficient resources), an error with details will be returned
 
 ### 5. Monitor buff expiry
 
-Regularly check `expires_at` via `buffs.list_active_buffs` and auto-renew subscriptions.
+Monitor `expires_at` via `buffs.list_active_buffs`. Tenant subscription entitlements use the payment webhook/C24 grant path; do not treat a buff extension as a payment renewal.
 
 ### 6. Use quick methods for simple cases
 
@@ -588,22 +572,7 @@ Regularly check `expires_at` via `buffs.list_active_buffs` and auto-renew subscr
 
 ### Scheduler integration
 
-Auto-renew subscriptions:
-
-```json
-{
-  "tool": "scheduler.create_task",
-  "params": {
-    "name": "Renew subscription",
-    "schedule": "0 0 1 * *",
-    "endpoint": "/api/buffs/{buff_id}/extend",
-    "payload": {
-      "buff_id": "<subscription_buff_id>",
-      "additional_days": 30
-    }
-  }
-}
-```
+`buffs.extend_buff` is an MCP operation, not a built-in scheduler action. Use the implemented tenant subscription checkout/webhook grant flow for entitlements. Automatic recurring billing remains a custom-handler prerequisite; the handler must be project-scoped, capability-checked, idempotent, and use the payment service rather than extending a buff as a substitute for charging.
 
 ### Logic Engine integration
 

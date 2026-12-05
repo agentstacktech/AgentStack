@@ -16,7 +16,9 @@ Scenarios below use **tenant-app** buff SKUs (your product tiers). Do not confla
 
 Personal Premium/VIP never raises project API/member/sandbox quotas. Platform upgrade: https://agentstack.tech/pricing · SoT: `shared/subscription/` · MCP copy: `shared/mcp/subscription_plane_copy.py`
 
-`scheduler.create_task` accepts `cron_expression` as `cron`, `run_at` as `execute_at` (`now` is the current UTC time), and `task_type` `once` / `cron` as `one_time` / `recurring`. `payload.action` runs only when it is a registered scheduler action (`storage.cleanup_temp`, `payments.reconcile_pending`, and the list returned as `registered_scheduler_actions`). Any other name is stored and does nothing when the task fires. `payments.create` charges card, stripe, or tochka (`payment_method` is required) and returns `status: pending`. A same-batch `if` on `completed` skips the following steps; use `pending` to continue after the charge is accepted, then `payments.get` for a settled `completed`. A wallet credit is `wallets.deposit`. Currencies are USD, EUR, RUB, BRL. The payer is the session user. Step `if` may be `{"from": "step.result.field", "op": "equals", "value": ...}` or `"op": "exists"`. A buff effect key without a `data.` prefix is stored as `data.<key>` (`xp_multiplier` → `data.xp_multiplier`). `$user_id` and `$project_id` are filled from `context` when that key is set; a whole `$name` keeps the context type. Other `$tokens` stay literal until the caller replaces them. Chain a previous step with `{"from": "step.result.field"}`, not `$step_field`. A list row is `result.contacts[0].id` (or `result.contacts.0.id`).
+`scheduler.create_task` accepts `cron_expression` as `cron`, `run_at` as `execute_at` (`now` is the current UTC time), and `task_type` `once` / `cron` as `one_time` / `recurring`. The action name in `payload.action` must already be registered as a scheduler action; an unknown action is rejected with HTTP 422 and is not stored as a no-op. Project actions are additionally checked against their declared capabilities and always run for the project bound to the task row. Platform actions (including `storage.cleanup_temp` and `payments.reconcile_pending`) are restricted to ecosystem owners or trusted internal jobs; they are not tenant maintenance hooks. The currently supported project actions include `agents.run_scheduled` (`agents_run`), `bots.broadcast_tick` / `bots.retention_sweep` (`bots_run`), and `commerce.channel_pass.sweep`. Implement and register a project-scoped handler before scheduling a custom business operation such as billing, report generation, field reset, or order fulfillment. See `GET /mcp/actions` for MCP actions; scheduler action registration/scope is documented in `agentstack-core/docs/ECOSYSTEM_ACTIONS_INDEX.md`.
+
+`payments.create` charges card, stripe, or tochka (`payment_method` is required) and returns `status: pending`. A same-batch `if` on `completed` skips the following steps; use `pending` to continue after the charge is accepted, then `payments.get` for a settled `completed`. A wallet credit is `wallets.deposit`. Currencies are USD, EUR, RUB, BRL. The payer is the session user. Step `if` may be `{"from": "step.result.field", "op": "equals", "value": ...}` or `"op": "exists"`. A buff effect key without a `data.` prefix is stored as `data.<key>` (`xp_multiplier` → `data.xp_multiplier`). `$user_id` and `$project_id` are filled from `context` when that key is set; a whole `$name` keeps the context type. Other `$tokens` stay literal until the caller replaces them. Chain a previous step with `{"from": "step.result.field"}`, not `$step_field`. A list row is `result.contacts[0].id` (or `result.contacts.0.id`).
 
 ---
 
@@ -50,7 +52,7 @@ API keys, and scheduled maintenance in a single session.
 
 **Tool chain:** `projects.create_project_anonymous` → `assets.create` ×N →
 `wallets.create` → `wallets.deposit` → `buffs.create_buff` (welcome) →
-`logic.create` (rules) → `scheduler.create_task` (maintenance) →
+`logic.create` (rules) → registered project scheduler handler (maintenance; prerequisite) →
 `apikeys.create` (restricted) → `rbac.assign_role`
 
 ```json
@@ -135,17 +137,6 @@ API keys, and scheduled maintenance in a single session.
       }
     },
     {
-      "id": "cleanup_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Weekly Cleanup",
-        "task_type": "cron",
-        "cron_expression": "0 3 * * 0",
-        "payload": {"action": "storage.cleanup_temp"},
-        "project_id": {"from": "project.result.project_id"}
-      }
-    },
-    {
       "id": "agent_key",
       "action": "apikeys.create",
       "params": {
@@ -164,6 +155,8 @@ API keys, and scheduled maintenance in a single session.
 - `assets.create` x2 = multi-currency economy in one batch
 - `buffs.create_buff` without `apply` = template ready for all new users
 - `apikeys.create` with `service_caps` = safe agent key that can pay + schedule
+
+This bootstrap does not create a cleanup task. `storage.cleanup_temp` is a platform-scoped action and is not available to a tenant scheduler. Add a project-scoped cleanup handler before exposing tenant cleanup automation.
 
 ---
 
@@ -200,20 +193,12 @@ Each transition must be atomic with automatic revert on failure.
         "entity_id": "$user_id",
         "entity_kind": "user"
       }
-    },
-    {
-      "id": "trial_reminder",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Trial expiry reminder",
-        "task_type": "once",
-        "run_at": "$trial_end_minus_2days",
-        "payload": {"template": "trial_expiring_soon", "user_id": "$user_id"}
-      }
     }
   ]
 }
 ```
+
+The reminder is a product-flow requirement, not a ready scheduler action. Before creating it, register a project-scoped reminder handler that resolves the target user from a validated payload and enforces the project's existing notification capability. A payload containing only a template name is not executable by the scheduler.
 
 ### Phase B — Convert to Paid (three-rail)
 
@@ -261,20 +246,12 @@ Each transition must be atomic with automatic revert on failure.
         "entity_kind": "user",
         "project_id": "$tenant_project_id"
       }
-    },
-    {
-      "id": "renewal_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Monthly renewal",
-        "task_type": "once",
-        "run_at": "$next_billing_date",
-        "payload": {"action": "process_renewal", "user_id": "$user_id", "plan": "pro_monthly"}
-      }
     }
   ]
 }
 ```
+
+The automatic renewal action shown in older versions of this example was not registered. Payment renewal needs an idempotent project-scoped handler, an existing billing capability, and a durable payment/idempotency key before a scheduler task can be created. The subscription webhook/C24 grant remains the implemented entitlement path.
 
 ### Phase C — Plan Upgrade (Pro → Enterprise)
 
@@ -323,7 +300,7 @@ Each transition must be atomic with automatic revert on failure.
 
 - `payments.create` + `if` condition = payment-gated buff activation
 - Paid upgrade: new checkout → webhook/C24 grant; manual: `buffs.grant_tenant_subscription` with new `plan_id`
-- `scheduler.create_task` for each future event = event-driven billing
+- Billing at a future date requires an idempotent, registered project scheduler action; scheduler payloads cannot invoke arbitrary MCP actions.
 
 ---
 
@@ -533,16 +510,6 @@ and redemption for any type of app.
         ],
         "enabled": true
       }
-    },
-    {
-      "id": "expiry_scheduler",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Monthly points expiry check",
-        "task_type": "cron",
-        "cron_expression": "0 2 1 * *",
-        "payload": {"action": "expire_loyalty_points", "expiry_days": 365}
-      }
     }
   ]
 }
@@ -553,14 +520,14 @@ and redemption for any type of app.
 - `assets.create` = points schema with metadata
 - `buffs.create_buff` x3 = tier templates, apply instantly to any user
 - `logic.create` matches `type: command`. Emit `loyalty.promote_silver` when the app decides the threshold. `field2` is a number; the processor does not read `from_event`.
-- `scheduler.create_task` with cron = automatic expiry without extra code
+- Loyalty expiry is not implemented by a generic scheduler action. Add a project-scoped expiry handler with a bounded batch and idempotent ledger update before scheduling it.
 
 ---
 
 ## 5. E-commerce Checkout Flow
 
-**Problem:** Read the inventory leaf, accept payment, credit loyalty points, and
-schedule a follow-up. Stock writes stay on `projects.patch_data`.
+**Problem:** Read the inventory leaf, accept payment, and credit loyalty points.
+Stock writes stay on `projects.patch_data`. Fulfillment is a follow-up integration prerequisite, not a currently registered scheduler action.
 
 ```json
 {
@@ -596,17 +563,6 @@ schedule a follow-up. Stock writes stay on `projects.patch_data`.
       "if": {"from": "payment.result.status", "op": "equals", "value": "pending"}
     },
     {
-      "id": "fulfillment_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Fulfill order $order_id",
-        "task_type": "once",
-        "run_at": "now",
-        "payload": {"action": "trigger_fulfillment", "order_id": "$order_id", "payment_id": {"from": "payment.result.payment_id"}}
-      },
-      "if": {"from": "payment.result.status", "op": "equals", "value": "pending"}
-    },
-    {
       "id": "checkout_health",
       "action": "analytics.project_snapshot",
       "params": {"include": ["activity", "finance", "product_events"]}
@@ -619,7 +575,7 @@ schedule a follow-up. Stock writes stay on `projects.patch_data`.
 
 - `projects.get_data` on `commerce.inventory` is the stock read. `op: exists` continues only when that leaf is present. A stock change is `projects.patch_data` on the same path, not `commands.execute`.
 - `wallets.deposit` = loyalty points on every purchase (no extra service)
-- `scheduler.create_task` with `run_at: now` stores a one-time task. `trigger_fulfillment` is not a registered action, so the create response sets `action_registered` to false.
+- The flow intentionally does not enqueue fulfillment: `trigger_fulfillment` is not registered, so `scheduler.create_task` would return 422. Register a project-scoped fulfillment handler first; it must verify the order belongs to the task's canonical project and use the payment/order ID as an idempotency key.
 - `analytics.project_snapshot` reads project health KPIs after checkout. It does not record a purchase.
 
 ---
@@ -675,36 +631,13 @@ alert on thresholds, and run cleanup tasks.
       }
     },
     {
-      "id": "daily_reset_task",
+      "id": "bot_retention_sweep",
       "action": "scheduler.create_task",
       "params": {
-        "name": "Daily API counter reset",
-        "task_type": "cron",
-        "cron_expression": "0 0 * * *",
-        "payload": {
-          "action": "reset_counter",
-          "fields": ["project.data.api_calls_today", "project.data.quota_warning_sent"]
-        }
-      }
-    },
-    {
-      "id": "weekly_analytics_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Weekly usage report",
-        "task_type": "cron",
-        "cron_expression": "0 9 * * 1",
-        "payload": {"action": "generate_usage_report", "send_email": true}
-      }
-    },
-    {
-      "id": "stale_data_cleanup",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Stale session cleanup",
+        "name": "Daily bot conversation retention sweep",
         "task_type": "cron",
         "cron_expression": "0 4 * * *",
-        "payload": {"action": "storage.cleanup_temp"}
+        "payload": {"action": "bots.retention_sweep"}
       }
     }
   ]
@@ -715,7 +648,8 @@ alert on thresholds, and run cleanup tasks.
 
 - `logic.create` counts on `system.api_call_completed`. The warning rule runs when something emits `usage.quota_warning`.
 - `buffs.create_buff` (emergency boost) ready to apply when `threshold_alert_rule` fires
-- Daily cleanup uses `storage.cleanup_temp`. `reset_counter` and `generate_usage_report` are not registered actions; create returns `action_registered: false`.
+- `bots.retention_sweep` is the supported project-scoped maintenance example; the caller must hold `bots_run`, and the worker binds the task to its project row. It purges only that project's bot conversation history.
+- Counter resets and usage reports are not registered scheduler actions. Implement them as separate project-scoped handlers with narrow inputs and existing capabilities. `storage.cleanup_temp` is platform-scoped and cannot be used as tenant cleanup.
 - All steps reference `project_id` from context — no explicit passing needed
 
 ---
@@ -792,16 +726,6 @@ track consumption, and manage editorial permissions.
       "id": "editor_role",
       "action": "rbac.assign_role",
       "params": {"user_id": "$editor_user_id", "role": "editor"}
-    },
-    {
-      "id": "monthly_reset",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Reset monthly article counts",
-        "task_type": "cron",
-        "cron_expression": "0 0 1 * *",
-        "payload": {"action": "reset_monthly_counters", "field": "user.data.articles_read_this_month"}
-      }
     }
   ]
 }
@@ -811,7 +735,7 @@ track consumption, and manage editorial permissions.
 
 - `buffs.create_buff` (free/premium templates) + `data_access.set_policy` = content gating. Field descriptors are `deny` / `authenticated` / `{read, write, condition}`. A condition is a string the evaluator already runs (`{{user.role}} == 'admin'`). An object `allow_if` is stored as `deny`.
 - `assets.create` = content catalog with metadata
-- `logic.create` counter + `scheduler.create_task` reset = metered access model
+- The monthly reset shown in older versions requires a dedicated project-scoped content handler; no generic field-reset scheduler action exists. Keep counters in the domain's canonical data path and make reset idempotent before adding a scheduled call.
 - `rbac.assign_role` = editorial permissions
 
 ---
@@ -979,16 +903,6 @@ configure feature flags per contract tier, and hand off API credentials.
       "id": "fap_defaults",
       "action": "data_access.apply_defaults_template",
       "params": {"project_id": {"from": "org_project.result.project_id"}}
-    },
-    {
-      "id": "health_check_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Weekly tenant health check",
-        "task_type": "cron",
-        "cron_expression": "0 8 * * 1",
-        "payload": {"action": "tenant_health_report", "project_id": {"from": "org_project.result.project_id"}}
-      }
     }
   ]
 }
@@ -1000,6 +914,8 @@ configure feature flags per contract tier, and hand off API credentials.
 - `buffs.apply_buff` on `entity_kind: "project"` = project-level enterprise features
 - `apikeys.create` x2 with different `service_caps` = SSO key (analytics only) + AI key (payments + scheduler)
 - `data_access.apply_defaults_template` = instant policy without manual setup
+
+`tenant_health_report` is not a registered scheduler action. Add a project-scoped reporting handler and an existing analytics capability before scheduling this design; do not pass an arbitrary `project_id` in the payload as the authority boundary.
 
 ---
 
@@ -1079,16 +995,6 @@ weekend, leaderboard tracking, and automatic campaign end.
         "type": "achievement",
         "data": {"campaign": "summer_2025", "rank_required": 1}
       }
-    },
-    {
-      "id": "campaign_end_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Campaign end: award trophies",
-        "task_type": "once",
-        "run_at": "$campaign_end_datetime",
-        "payload": {"action": "award_campaign_trophies", "asset_id": {"from": "leaderboard_asset.result.asset_id"}}
-      }
     }
   ]
 }
@@ -1098,7 +1004,7 @@ weekend, leaderboard tracking, and automatic campaign end.
 
 - `buffs.apply_buff` on project = global state flag readable by all logic rules
 - `logic.create` fires on the command name. A top-level `conditions` array is not read by the matcher.
-- `assets.create` (trophy) + `scheduler.create_task` (award) = automated prize distribution
+- Automated prize distribution needs a project-scoped reward handler with a bounded recipient batch and an idempotency key; `award_campaign_trophies` is not currently registered.
 
 ---
 
@@ -1143,20 +1049,6 @@ auto-upgrade limits when usage grows.
       }
     },
     {
-      "id": "monthly_invoice_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Monthly usage billing",
-        "task_type": "cron",
-        "cron_expression": "0 10 1 * *",
-        "payload": {
-          "action": "generate_and_charge_invoice",
-          "metric_field": "user.data.api_calls_this_month",
-          "rate_per_call": 0.001
-        }
-      }
-    },
-    {
       "id": "throttle_buff",
       "action": "buffs.create_buff",
       "params": {
@@ -1164,19 +1056,6 @@ auto-upgrade limits when usage grows.
         "effects": {"rate_limit_rps": 1, "quota_exceeded": true},
         "revert_on_expire": false,
         "description": "Applied when user exceeds plan quota without upgrade"
-      }
-    },
-    {
-      "id": "reset_counter_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Monthly counter reset",
-        "task_type": "cron",
-        "cron_expression": "0 0 1 * *",
-        "payload": {
-          "action": "reset_field",
-          "fields": ["user.data.api_calls_this_month", "user.data.quota_exceeded"]
-        }
       }
     }
   ]
@@ -1187,7 +1066,7 @@ auto-upgrade limits when usage grows.
 
 - `logic.create` matches `type: command` only. There is no `field_change` trigger.
 - `buffs.create_buff` (throttle template) = instant apply when overage detected
-- `scheduler.create_task` x2 = billing + reset in one setup call
+- Scheduled invoice generation and counter reset are not generic scheduler features. Register two narrowly scoped project handlers using the billing/usage domain's existing capabilities; charge idempotently and reset only the canonical project's counter paths.
 
 ---
 
@@ -1250,20 +1129,6 @@ and tiered seasonal rewards.
       }
     },
     {
-      "id": "season_end_task",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Season 1 end: distribute rewards + reset",
-        "task_type": "once",
-        "run_at": "$season_end_datetime",
-        "payload": {
-          "action": "season_end_processing",
-          "rank_asset_id": {"from": "gold_rank_reward.result.asset_id"},
-          "reset_field": "user.data.season_points"
-        }
-      }
-    },
-    {
       "id": "matchmaking_rag_collection",
       "action": "rag.collection_create",
       "params": {
@@ -1279,7 +1144,7 @@ and tiered seasonal rewards.
 
 - `buffs.apply_buff` on project = global season state, readable by all rules
 - `logic.create` = ELO updates without server code
-- `assets.create` (badge) + `scheduler.create_task` = automatic end-of-season awards
+- `assets.create` (badge) defines the reward; end-of-season distribution needs a registered project-scoped reward handler and is not a built-in scheduler action.
 - `rag.collection_create` = semantic player matching (add player profiles, search by skill tags)
 
 ---
@@ -1342,7 +1207,7 @@ buffs.create_buff (revert_on_expire) → buffs.apply_buff (entity_kind: project)
 ### Pattern D — Scheduled economy
 
 ```
-scheduler.create_task (cron) → wallets.deposit OR payments.create (tenant subscription: webhook grant) OR buffs.apply_temporary_effect (non-subscription perks)
+registered project scheduler handler (cron) → domain service (for example, a bounded reward job); there is no generic scheduler-to-MCP action or webhook invocation
 ```
 
 ### Pattern E — Safe agent provisioning
@@ -1354,7 +1219,7 @@ apikeys.create (service_caps: ["payments"]) → use returned api_key for payment
 ### Pattern F — Content metering
 
 ```
-logic.create (counter) → scheduler.create_task (monthly reset) + buffs.create_buff (limit template)
+logic.create (counter) → registered project reset handler (prerequisite) + buffs.create_buff (limit template)
 ```
 
 ### Pattern G — Safe sandbox mutation
@@ -1479,7 +1344,6 @@ wallet, publish a hosted vitrine, and verify release history.
       "action": "commerce.storefront.hosted_publish",
       "params": {
         "project_id": "$project_id",
-        "user_id": "$user_id",
         "bucket_name": "$store_slug"
       },
       "if": {"from": "activate.result.success", "op": "equals", "value": true}

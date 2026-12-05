@@ -6,6 +6,8 @@
 
 Единый справочник по возможностям MCP, сочетанию инструментов и рекомендуемым сценариям.
 
+**Граница планировщика:** `scheduler.create_task` запускает только зарегистрированные scheduler actions. Payload задачи — не универсальная команда Logic, MCP-вызов или HTTP webhook. Tenant-задачи требуют project scope и объявленного capability; platform actions доступны владельцу экосистемы или внутренним producer-ам. Матрица: [`agentstack-core/docs/ECOSYSTEM_ACTIONS_INDEX.md`](../agentstack-core/docs/ECOSYSTEM_ACTIONS_INDEX.md).
+
 **Полный набор флоу и steps:** см. [MCP_FLOWS_AND_SYNERGIES.md](MCP_FLOWS_AND_SYNERGIES.md) — все JSON-RPC методы, ресурсы (list → subscribe → SSE → read), комбинации инструментов с пошаговыми таблицами и цепочки (TOOL_CHAINS).
 
 **Бизнес-флоу и синергии по доменам:** [MCP_BUSINESS_FLOWS.md](MCP_BUSINESS_FLOWS.md) — 12 реальных сценариев с JSON-примерами.
@@ -86,8 +88,8 @@
 `payments.create` → `buffs.apply_buff` / `buffs.apply_persistent_effect`  
 Только когда нет buff_template_id / webhook path.
 - **Расписание + логика**  
-`scheduler.create_task` (cron) → в task_data вызов `logic.execute` или команды  
-Периодические проверки (напоминания, отчёты, напоминания об истечении триала).
+`scheduler.create_task` (cron) → зарегистрированный project-scoped handler → domain service
+`logic.execute` и MCP actions нельзя передавать как универсальные scheduler-команды. Напоминания, отчёты, продление и сбросы требуют отдельного handler с существующим capability, проектом из task row и идемпотентностью.
 - **Лимиты и авто-масштабирование**  
 `logic.create` (триггер по метрике) + `analytics.project_snapshot` (`include=['activity']`) + `buffs.apply_temporary_effect`  
 При достижении порога — временное повышение лимитов через бафф.
@@ -109,7 +111,7 @@
 - **Социальный граф → действие**  
 `social.users.lookup` (найти пользователей) → `social.friends.request` (добавить в друзья) → `social.channels.register` (создать канал) → `social.chat.post` (отправить сообщение) → `social.public.publish` (публикация профиля).
 - **API ключ с ограниченными правами (безопасный агент)**  
-`apikeys.create` с `service_caps: ["payments", "scheduler"]` → передать ключ ИИ-агенту → агент не может удалить проект или изменить RBAC.  
+`apikeys.create` с `service_caps: ["payments", "scheduler"]` ограничивает сервисные поверхности; для project scheduler action отдельно нужен его domain capability, например `bots_run`.
 Подробнее: MCP prompt `agentstack_api_key_safety` and `apikeys.*` actions in [MCP_CAPABILITY_MATRIX.md](MCP_CAPABILITY_MATRIX.md).
 
 ### Парадигмы (из AI prompt)
@@ -142,14 +144,14 @@
 5. **Paid:** `commerce.sell.activate` → `payments.create` → webhook/C24 auto-grant (не manual apply_buff).
 6. **Manual/support:** `buffs.grant_tenant_subscription` · промпт `agentstack_tenant_buff_grant`.
 7. **Legacy DIY:** `payments.create` → `buffs.revert_buff` (триал) + `buffs.apply_buff` (подписка) — только без webhook path.
-8. `scheduler.create_task` для проверки истекших триалов и напоминаний.
+8. Для автоматического продления/напоминания сначала зарегистрировать project-scoped scheduler handler; универсального действия для проверки триалов здесь нет.
 
 ### Игра: валюта и награды
 
 1. Проект + ассеты-валюты (assets.create type=currency).
 2. Кошельки (wallets.create) или учёт в user.data через commands.execute.
 3. `buffs.apply_persistent_effect` или `buffs.apply_buff` для наград (валюта, предметы в data).
-4. `scheduler.create_task` для ежедневных наград; `logic.create` для правил квестов/условий.
+4. Для ежедневных наград нужен зарегистрированный project-scoped reward handler; `logic.create` настраивает правила квестов/условий, но scheduler не вызывает их произвольно.
 
 ### RAG / база знаний
 
@@ -202,7 +204,7 @@
 - Нужны валюты → `assets.create` с `type=currency`; список — `assets.list`.
 - Нужны кошельки → `wallets.create`; пополнение — `wallets.deposit`; переводы — `wallets.transfer`; баланс — `payments.get_balance`.
 - Нужны триалы/подписки → `buffs.create_buff` + `logic.create` (триггер) + `buffs.apply_buff` / `apply_temporary_effect`.
-- Нужны периодические задачи → `scheduler.create_task` (cron); обновление — `scheduler.update_task`; отмена — `scheduler.cancel_task`.
+- Нужны периодические задачи → `scheduler.create_task` только для зарегистрированного action; tenant-задаче нужны project scope и domain capability. Обновление — `scheduler.update_task`; отмена — `scheduler.cancel_task`.
 - Нужны автоматические правила → `logic.get_processors`, `logic.get_commands`, затем `logic.create`.
 - Нужно управлять участниками → `projects.get_users`; затем `add_user`, `update_user_role`, `remove_user` (при правах).
 - Универсальное изменение данных → `commands.execute` (dna_crud) по нужной target_entity.

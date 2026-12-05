@@ -18,6 +18,10 @@
 | **SSE** | `GET /mcp/resources/notifications` | Подписка на уведомления об изменении ресурсов (connection_id) |
 | **REST** | `GET /mcp/health` | Healthcheck + pointers to discovery/actions (`discovery_url`, `actions_url`) |
 
+### Scheduler action boundary
+
+The scheduler is not a generic webhook or MCP-action runner. `scheduler.create_task` accepts only registered scheduler action names; unknown names return HTTP 422. Tenant tasks must use a project-scoped action and satisfy its declared capability. The worker binds the effective project from the scheduler row. Platform-scoped actions are for ecosystem owners or trusted internal jobs. `GET /mcp/actions` lists MCP actions and does not make an action scheduler-runnable; use the scheduler registry and [`agentstack-core/docs/ECOSYSTEM_ACTIONS_INDEX.md`](../agentstack-core/docs/ECOSYSTEM_ACTIONS_INDEX.md) for scheduler scope. Current tenant-safe examples include `bots.retention_sweep` (`bots_run`) and `agents.run_scheduled` (`agents_run`).
+
 ---
 
 ## 2. Все JSON-RPC методы (POST /mcp)
@@ -202,7 +206,7 @@ Step 3.  Выполнить шаги из промпта через agentstack.e
 | 7 | payments.create | intent=subscription, recipient_project_id | payment_id |
 | 8 | *(auto)* | webhook/C24 → grant_tenant_plan_buff | paid buff |
 | 9 | buffs.revert_buff | (триал) при конверсии | — |
-| 10 | scheduler.create_task | cron renewal / expiry | task_id |
+| 10 | scheduler.create_task | только после регистрации project handler + существующего capability | task_id |
 
 **Manual/support (без checkout):** `buffs.grant_tenant_subscription` · **Platform:** `buffs.grant_subscription` (PID=1).
 
@@ -220,10 +224,12 @@ Step 3.  Выполнить шаги из промпта через agentstack.e
 
 | Step | Action | Параметры | Результат |
 |------|--------|-----------|-----------|
-| 1 | scheduler.create_task | cron, task_data (например command для logic.execute) | task_id |
+| 1 | scheduler.create_task | cron + зарегистрированное project action (например `bots.retention_sweep`) | task_id |
 | 2 | logic.create | triggers по command, space с processors | logic_id |
 | 3 | scheduler.execute_task | task_id (или ждать cron) | — |
 | 4 | buffs.apply_temporary_effect | duration_days, on_expire: действия | — |
+
+`logic.execute` is not a registered scheduler action. To schedule a logic workflow, add a narrowly scoped project scheduler handler that calls the domain service with the task row's project and the caller's existing capability; do not pass an arbitrary command or project ID through the task payload.
 
 ### 6.6 Универсальные данные (commands) + логика
 
@@ -251,8 +257,8 @@ Step 3.  Выполнить шаги из промпта через agentstack.e
 | Цепочка | Инструменты по порядку | Категория |
 |---------|------------------------|-----------|
 | user_with_trial | projects.create_project_anonymous → buffs.create_buff → buffs.apply_buff | saas |
-| scheduled_rewards | logic.create → scheduler.create_task → buffs.apply_temporary_effect | game |
-| payment_to_subscription | commerce.sell.activate → payments.create → webhook grant → scheduler.create_task | saas |
+| scheduled_rewards | logic.create → registered project scheduler handler → buffs.apply_temporary_effect | game; requires handler + existing capability |
+| payment_to_subscription | commerce.sell.activate → payments.create → webhook grant | saas; recurring renewal handler is not currently registered |
 | trial_to_paid_tier | buffs.revert_buff → commerce.sell.activate → payments.create → grant_tenant_subscription (manual fallback) | saas |
 | game_setup | projects.create_project_anonymous → commands.execute → logic.create (x3) | game |
 | crud_with_logic | commands.execute → logic.create → logic.execute | backend_api |
@@ -266,8 +272,8 @@ Step 3.  Выполнить шаги из промпта через agentstack.e
 
 ## 8. Зависимости инструментов (кратко)
 
-- **Перед вызовом:** buffs.apply_buff требует buffs.create_buff; logic.execute требует logic.create; scheduler.* требуют project context; commands.execute — project context.
-- **Часто вместе:** projects.get_project + projects.get_users + rbac.get_roles; commerce.sell.activate + payments.create + grant rails; logic.create + scheduler.create_task.
+- **Перед вызовом:** buffs.apply_buff требует buffs.create_buff; logic.execute требует logic.create; tenant scheduler writes require project context, a registered project-scoped action, and its declared capability; commands.execute — project context.
+- **Часто вместе:** projects.get_project + projects.get_users + rbac.get_roles; commerce.sell.activate + payments.create + grant rails; logic.create + a project-scoped scheduler handler when time-based execution is implemented.
 - **Конфликты:** buffs.extend_buff vs buffs.revert_buff; auth.register vs projects.create_project_anonymous (разные пути пользователя).
 
 Полный граф: `mcp/tool_graph.py` — TOOL_DEPENDENCIES, get_required_tools, get_related_tools, suggest_next_tools, validate_tool_sequence.
@@ -280,7 +286,7 @@ Step 3.  Выполнить шаги из промпта через agentstack.e
 2. **Нужны валюты** → steps: assets.create (type: currency) для каждой валюты; assets.list для списка.
 3. **Кошельки** → wallets.create → wallets.deposit / wallets.transfer; баланс — payments.get_balance.
 4. **Триалы/подписки** → trial: buffs.apply_buff; paid tenant: commerce.sell.activate + webhook grant; manual: grant_tenant_subscription; platform: grant_subscription.
-5. **Периодические задачи** → scheduler.create_task (cron); обновление — scheduler.update_task; отмена — scheduler.cancel_task.
+5. **Периодические задачи** → scheduler.create_task только с зарегистрированным action; для tenant task нужны project scope и объявленный capability. Обновление — scheduler.update_task; отмена — scheduler.cancel_task.
 6. **Участники и роли** → projects.get_users; rbac.get_roles; rbac.assign_role / revoke_role; projects.update_user_role при правах.
 7. **Проверка прав** → rbac.check_permission(project_id, permission, user_id?).
 8. **Ресурсы** → resources/list → resources/read(uri); для обновлений в реальном времени: GET /mcp/resources/notifications → resources/subscribe → при notification → resources/read.

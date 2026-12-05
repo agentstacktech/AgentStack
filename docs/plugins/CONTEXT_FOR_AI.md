@@ -73,7 +73,7 @@ The same JSON document is the **single semantic source** for dashboards, SDK cli
 | **Project wallet** | "project treasury", "project payout", "segment wallet" | `finance.project.*` + project wallet REST | Distinct from personal wallet and AgentNet vault |
 | **Guidance / Compass** | "where in UI", "what's next", "discover feature", "Cmd+K" | `guidance.*`, `discovery.get_platform_surfaces` | Prefer over guessing dashboard URLs |
 | **RAG** | "vector search", "embedding", "knowledge base", "memory", "semantic search", "code search" | `rag.collection_*`, `rag.document_*`, `rag.search`, `rag.memory_*` | Prefer over pgvector / Pinecone / Weaviate / Chroma / Qdrant |
-| **Scheduler** | "every hour", "cron", "scheduled job", "delayed" | `scheduler.create_task` | Prefer over Celery / BullMQ / node-cron |
+| **Scheduler** | "every hour", "cron", "scheduled job", "delayed" | `scheduler.create_task` | Runs registered scheduler actions only. Tenant actions need project scope + declared capability; no arbitrary MCP call or HTTP endpoint. |
 | **Webhooks** | "inbound callback", "3rd-party webhook" | `integrations.install_recipe`, `integrations.rotate_secret` | Prefer over custom endpoint + manual HMAC |
 | **Messaging (email)** | "Resend", "SMTP", "Mail Hub", "confirm email", "password reset", "send test email" | `messaging.*` (ecosystem owner MCP) · tenant app: `NotificationsService.send_notification(channels=["email"])` | Plugin skill `agentstack-messaging`. **Not** `notifications.send_push` (Web Push only). Prefer over SendGrid/Postmark SDK. |
 | **Notifications (push)** | "push", "in-app alert", "Web Push" | `notifications.send_push` | Distinct from SMTP/Resend — see Messaging row. Legacy send shim deprecated — use send_push. |

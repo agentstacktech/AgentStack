@@ -2,6 +2,8 @@
 
 Demonstration of synergy between AgentStack systems via MCP tools. These examples show how to combine Buff System, Projects, Payments, Scheduler, Analytics and other modules to build full-featured projects.
 
+> **Scheduler boundary:** `scheduler.create_task` accepts a registered scheduler action, not an arbitrary endpoint, MCP action, or command. Unknown action names return HTTP 422. Tenant tasks must use project-scoped actions and declared capabilities; platform-scoped actions are owner/internal only. `GET /mcp/actions` is the MCP tool catalog, not the scheduler action registry. See the scope matrix in [`agentstack-core/docs/ECOSYSTEM_ACTIONS_INDEX.md`](../../../agentstack-core/docs/ECOSYSTEM_ACTIONS_INDEX.md).
+
 ## Contents
 
 1. [SaaS platform with subscriptions](#1-saas-platform-with-subscriptions)
@@ -133,66 +135,19 @@ Demonstration of synergy between AgentStack systems via MCP tools. These example
 
 **Result:** User paid for subscription and received premium features.
 
-### Stage 4: Automatic subscription renewal
+### Stage 4: Automatic subscription renewal (implementation prerequisite)
 
-```json
-[
-  {
-    "tool": "scheduler.create_task",
-    "params": {
-      "project_id": "<project_id>",
-      "name": "Auto-renew subscriptions",
-      "schedule": "0 0 1 * *",
-      "endpoint": "/api/buffs/auto-renew",
-      "method": "POST",
-      "payload": {
-        "action": "check_and_renew"
-      }
-    }
-  },
-  {
-    "tool": "logic.create",
-    "params": {
-      "project_id": "<project_id>",
-      "name": "Subscription renewal handler",
-      "triggers": [
-        {
-          "type": "webhook",
-          "endpoint": "/api/buffs/auto-renew"
-        }
-      ],
-      "space": [
-        {
-          "processor": "mcp_command_processor",
-          "action": "execute",
-          "parameters": {
-            "tool": "buffs.list_active_buffs",
-            "params": {
-              "entity_kind": "user",
-              "category": "subscription"
-            }
-          }
-        },
-        {
-          "processor": "mcp_command_processor",
-          "action": "execute",
-          "parameters": {
-            "tool": "buffs.extend_buff",
-            "params": {
-              "buff_id": "{{buff_id}}",
-              "entity_id": "{{user_id}}",
-              "entity_kind": "user",
-              "additional_days": 30
-            }
-          }
-        }
-      ]
-    }
-  }
-]
-```
+Automatic recurring renewal is not available as a tenant scheduler flow yet. The legacy `check_and_renew` example used endpoint fields (`schedule`, `endpoint`, `method`) that are not the scheduler task contract, and its action is not registered.
 
-**Result:** Subscriptions renew automatically every month.
+Before enabling this flow, implement one idempotent project-scoped scheduler action that:
+
+1. receives the project from the canonical scheduler row and never trusts a payload project override;
+2. selects due subscriptions in bounded batches;
+3. claims each billing occurrence with a durable idempotency key before charging;
+4. uses the existing payment service and webhook/C24 grant path;
+5. records retryable versus terminal outcomes and emits a stable receipt.
+
+Until that handler is registered with an existing billing capability, use the supported checkout + webhook/C24 entitlement flow and do not create a recurring renewal task.
 
 ### Stage 5: Usage analytics
 
@@ -356,21 +311,11 @@ Demonstration of synergy between AgentStack systems via MCP tools. These example
         "extends_on_reapply": true
       }
     }
-  },
-  {
-    "tool": "scheduler.create_task",
-    "params": {
-      "project_id": "<project_id>",
-      "name": "Daily premium rewards",
-      "schedule": "0 0 * * *",
-      "endpoint": "/api/game/daily-premium-rewards",
-      "method": "POST"
-    }
   }
 ]
 ```
 
-**Result:** Premium subscription with daily rewards.
+**Result:** Premium pass is granted. Daily reward delivery is not implied by setting the buff flag; it requires a registered project-scoped reward handler with an idempotency key and an existing capability. The old endpoint-style scheduler snippet was not a valid scheduler task.
 
 ---
 
@@ -547,7 +492,7 @@ Demonstration of synergy between AgentStack systems via MCP tools. These example
                 "data.courses.limit.trial_courses": 3,
                 "data.features.trial_active": true
               },
-              "priority": 100"
+              "priority": 100
             }
           }
         }
@@ -680,7 +625,7 @@ Demonstration of synergy between AgentStack systems via MCP tools. These example
               },
               "priority": 150
             }
-          }
+          },
           "condition": "{{usage_percent}} > 80"
         },
         {
@@ -708,58 +653,16 @@ Demonstration of synergy between AgentStack systems via MCP tools. These example
 ```json
 [
   {
-    "tool": "scheduler.create_task",
+    "tool": "analytics.get_usage",
     "params": {
       "project_id": "<project_id>",
-      "name": "Weekly analytics report",
-      "schedule": "0 9 * * 1",
-      "endpoint": "/api/analytics/weekly-report",
-      "method": "POST"
-    }
-  },
-  {
-    "tool": "logic.create",
-    "params": {
-      "project_id": "<project_id>",
-      "name": "Generate weekly report",
-      "triggers": [
-        {
-          "type": "webhook",
-          "endpoint": "/api/analytics/weekly-report"
-        }
-      ],
-      "space": [
-        {
-          "processor": "mcp_command_processor",
-          "action": "execute",
-          "parameters": {
-            "tool": "analytics.get_usage",
-            "params": {
-              "project_id": "<project_id>",
-              "period": "week"
-            }
-          }
-        },
-        {
-          "processor": "mcp_command_processor",
-          "action": "execute",
-          "parameters": {
-            "tool": "analytics.export_data",
-            "params": {
-              "project_id": "<project_id>",
-              "format": "csv",
-              "data_type": "usage",
-              "period": "week"
-            }
-          }
-        }
-      ]
+      "period": "week"
     }
   }
 ]
 ```
 
-**Result:** Weekly reports are generated automatically.
+**Result:** On-demand weekly usage data. Weekly report scheduling is a separate implementation task: register a project-scoped report action, constrain the project to the task row, enforce an existing analytics capability, and add bounded export/delivery. The previous example used unsupported endpoint-style scheduler fields and unregistered reporting actions.
 
 ---
 
@@ -769,7 +672,7 @@ Demonstration of synergy between AgentStack systems via MCP tools. These example
 Combine buffs with Logic Engine to apply effects automatically on events.
 
 ### Pattern 2: Buffs + Scheduler = Periodic effects
-Use the scheduler for automatic subscription renewal and seasonal events.
+Use the scheduler only after a project-scoped handler is registered. Automatic renewal, daily reward delivery, and season-end distribution are not generic built-in actions; each needs an idempotent domain handler and an existing capability.
 
 ### Pattern 3: Buffs + Payments = Monetization
 Integrate payments with buffs for subscriptions and one-time purchases.

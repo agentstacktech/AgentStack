@@ -2,6 +2,6 @@
 
 **Domains:** `webhooks.*`, `logic.*`, `scheduler.*`
 
-Register inbound webhooks, attach Logic Engine rules for validation/enrichment, and schedule follow-up tasks with `scheduler.create_task`.
+Register inbound webhooks and attach Logic Engine rules for validation/enrichment. The scheduler does not invoke arbitrary webhooks or `logic.execute`; a timed follow-up requires a registered project-scoped scheduler handler with an existing capability, canonical task project binding, and idempotent effects.
 
 See [logic/LOGIC_ENGINE_V2.md](../../logic/LOGIC_ENGINE_V2.md) and [scheduler/SCHEDULER_QUICKSTART.md](../../scheduler/SCHEDULER_QUICKSTART.md).

@@ -1,22 +1,23 @@
 # Scheduler — integration quickstart
 
-Cron-style **scheduled tasks** execute Protein commands, MCP actions, or registered handlers on a timetable.
+The scheduler runs **registered scheduler actions** on a schedule. It does not invoke arbitrary MCP tools, Protein commands, HTTP endpoints, or Logic rules from a task payload.
 
 > **Correct action name:** `scheduler.create_task` — there is no `schedule_task` action.
 
 ---
 
-## Create a cron task
+## Create a project task
 
-### MCP
+This example uses the registered `bots.retention_sweep` action. The caller needs the `scheduler` and `bots_run` capabilities, and the project must use Bots Fleet.
 
 ```json
 {
   "action": "scheduler.create_task",
   "params": {
-    "name": "Nightly CRM export",
-    "cron": "0 2 * * *",
-    "command": "crm.export_contact",
+    "name": "Daily bot conversation retention",
+    "task_type": "cron",
+    "cron_expression": "0 4 * * *",
+    "payload": {"action": "bots.retention_sweep"},
     "enabled": true
   }
 }
@@ -25,11 +26,17 @@ Cron-style **scheduled tasks** execute Protein commands, MCP actions, or registe
 | Field | Description |
 |-------|-------------|
 | `name` | Human-readable label |
-| `cron` | Standard 5-field cron (`minute hour day month weekday`) |
-| `command` | Command identifier, endpoint path, or MCP action name |
+| `cron_expression` | Standard five-field cron (`minute hour day month weekday`); UTC unless `timezone` is set |
+| `task_type` | `cron` for recurring work; `once` with `run_at` / `execute_at` for a single run |
+| `payload.action` | A registered scheduler action name |
+| `payload` | Small validated inputs for that handler; project authority comes from the task row |
 | `enabled` | Default `true` |
 
-Returns `task_id` (UUID) for later management.
+Aliases `cron` and `schedule` map to `cron_expression`; `run_at` maps to `execute_at`. For a tenant task, do not pass an arbitrary `project_id` inside the payload. The worker binds project scope from the stored task row.
+
+The response contains the stored task `id` for later management; it is not a UUID.
+
+For a custom tenant operation, register a project-scoped handler and declare an existing domain capability before creating the task. Billing renewal, generic field reset, report export, and arbitrary webhook delivery are not built-in scheduler actions.
 
 ---
 
@@ -62,7 +69,7 @@ Returns `task_id` (UUID) for later management.
 | Action | Purpose |
 |--------|---------|
 | `scheduler.get_task` | Fetch task config |
-| `scheduler.update_task` | Change cron, command, enabled flag |
+| `scheduler.update_task` | Change cron, registered action payload, or enabled flag (authorization is rechecked) |
 | `scheduler.cancel_task` | Cancel running execution |
 | `scheduler.get_pool_tasks` | Worker pool queue |
 | `scheduler.delete_pool_task` | Remove pooled work item |
@@ -84,6 +91,6 @@ Full list: [MCP_CAPABILITY_MATRIX.md](../MCP_CAPABILITY_MATRIX.md) § scheduler.
 
 ## Synergy
 
-Pair with Logic and webhooks — [webhook-logic-scheduler.md](../explanation/synergies/webhook-logic-scheduler.md).
+Logic rules and webhooks can emit domain events. To run a scheduled follow-up, register a project-scoped scheduler handler that consumes a validated event reference; the scheduler does not directly call a webhook or `logic.execute`. See [webhook-logic-scheduler.md](../explanation/synergies/webhook-logic-scheduler.md).
 
 **Next:** [MCP_QUICKSTART.md](../MCP_QUICKSTART.md) · [logic/LOGIC_ENGINE_V2.md](../logic/LOGIC_ENGINE_V2.md)

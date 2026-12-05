@@ -341,59 +341,21 @@ See `docs/MCP_ECONOMY_AND_COMMERCE_MAP.md`.
 
 ## 5. Scheduler Configuration
 
-**Use when:** Setting up all recurring tasks for a project — maintenance, billing, reports, cleanup.
+**Use when:** Scheduling a registered project action. `scheduler.create_task` rejects unknown action names (HTTP 422). Project actions also require their declared capability; platform-scoped actions are restricted to ecosystem owners or trusted internal jobs. For tenant projects, the worker binds the action to the project on the scheduler row, so do not use a payload `project_id` to select a different project.
+
+The example below uses the existing `bots.retention_sweep` project action. The project must have the `bots_run` capability and Bots Fleet enabled. Billing, report generation, counter resets, and session cleanup need their own registered project-scoped handlers before they can be scheduled; a cron expression alone does not implement those operations.
 
 ```json
 {
   "steps": [
     {
-      "id": "daily_cleanup",
+      "id": "daily_bot_retention",
       "action": "scheduler.create_task",
       "params": {
-        "name": "Daily: cleanup expired sessions",
+        "name": "Daily: apply bot conversation retention",
         "task_type": "cron",
         "cron_expression": "0 4 * * *",
-        "payload": {"action": "cleanup_expired_sessions"}
-      }
-    },
-    {
-      "id": "weekly_report",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Weekly: usage report",
-        "task_type": "cron",
-        "cron_expression": "0 9 * * 1",
-        "payload": {"action": "generate_weekly_report", "send_email": true}
-      }
-    },
-    {
-      "id": "monthly_billing",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Monthly: process billing",
-        "task_type": "cron",
-        "cron_expression": "0 10 1 * *",
-        "payload": {"action": "process_monthly_billing"}
-      }
-    },
-    {
-      "id": "monthly_reset",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Monthly: reset counters",
-        "task_type": "cron",
-        "cron_expression": "0 0 1 * *",
-        "payload": {"action": "reset_monthly_counters", "fields": ["api_calls_month", "articles_read"]}
-      }
-    },
-    {
-      "id": "health_check",
-      "action": "scheduler.create_task",
-      "params": {
-        "name": "Hourly: health check",
-        "task_type": "cron",
-        "cron_expression": "0 * * * *",
-        "payload": {"action": "system_health_check"}
+        "payload": {"action": "bots.retention_sweep"}
       }
     },
     {
@@ -416,6 +378,8 @@ See `docs/MCP_ECONOMY_AND_COMMERCE_MAP.md`.
 | `0 * * * *`          | Every hour                  |
 | `*/15 * * * *`       | Every 15 minutes            |
 | `0 0 * * 0`          | Every Sunday midnight       |
+
+Use the `scheduler` capability to manage tasks and `bots_run` to create/run the example action. For any custom task, first register a handler with `@scheduler_action(..., scope="project", required_caps=(...))`, choose an existing domain capability, and make the handler idempotent. The scheduler action registry and platform/project scope matrix live in [ECOSYSTEM_ACTIONS_INDEX.md](../agentstack-core/docs/ECOSYSTEM_ACTIONS_INDEX.md).
 
 ---
 
@@ -526,7 +490,7 @@ roles, or gate content behind subscription tiers.
       "action": "apikeys.create",
       "params": {
         "name": "Scheduler Bot (tasks only)",
-        "service_caps": ["scheduler"]
+        "service_caps": ["scheduler", "bots_run"]
       }
     },
     {
@@ -542,7 +506,7 @@ roles, or gate content behind subscription tiers.
       "action": "apikeys.create",
       "params": {
         "name": "Game Loop Agent (pay + schedule)",
-        "service_caps": ["payments", "scheduler"]
+        "service_caps": ["payments", "scheduler", "bots_run"]
       }
     },
     {
@@ -570,6 +534,7 @@ roles, or gate content behind subscription tiers.
 |-----------------|-----------------------------------|-------------------------------|
 | `"payments"`    | Payments + wallets                | `payments.*`, `wallets.*`     |
 | `"scheduler"`   | Task scheduling                   | `scheduler.*`                 |
+| `"bots_run"`    | Run project-scoped bot actions    | `bots.*` run/simulate actions  |
 | `"analytics"`   | Analytics REST endpoints          | REST `/api/analytics/*`       |
 | `[]` (empty)    | All cap-gated services blocked    | All of the above              |
 | `null` (omit)   | No restriction (full access)      | None                          |
@@ -817,24 +782,14 @@ in the correct order in one session.
       }
     },
     {
-      "id": "daily_cleanup",
+      "id": "daily_bot_retention",
       "action": "scheduler.create_task",
-      "params": {"name": "Daily cleanup", "task_type": "cron", "cron_expression": "0 4 * * *", "payload": {"action": "cleanup_sessions"}}
-    },
-    {
-      "id": "monthly_billing",
-      "action": "scheduler.create_task",
-      "params": {"name": "Monthly billing", "task_type": "cron", "cron_expression": "0 10 1 * *", "payload": {"action": "process_billing"}}
-    },
-    {
-      "id": "monthly_reset",
-      "action": "scheduler.create_task",
-      "params": {"name": "Monthly reset", "task_type": "cron", "cron_expression": "0 0 1 * *", "payload": {"action": "reset_counters"}}
+      "params": {"name": "Daily bot retention", "task_type": "cron", "cron_expression": "0 4 * * *", "payload": {"action": "bots.retention_sweep"}}
     },
     {
       "id": "agent_key",
       "action": "apikeys.create",
-      "params": {"name": "AI Agent Key", "service_caps": ["payments", "scheduler"]}
+      "params": {"name": "AI Agent Key", "service_caps": ["payments", "scheduler", "bots_run"]}
     },
     {
       "id": "analytics_key",
@@ -855,8 +810,10 @@ in the correct order in one session.
 }
 ```
 
-**Output:** 15 steps, fully provisioned project with economy, FAP, buff templates,
-rules, scheduler, 2 API keys, RAG collection — ready for users.
+**Output:** Fully provisioned project with economy, FAP, buff templates, rules,
+a project-scoped bot-retention task, 2 API keys, and a RAG collection. The scheduler
+example requires the `bots_run` capability; tenant billing, generic cleanup, report,
+and counter-reset tasks need dedicated registered project handlers.
 
 ---
 
