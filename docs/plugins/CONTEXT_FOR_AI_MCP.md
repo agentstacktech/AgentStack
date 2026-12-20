@@ -38,7 +38,7 @@
 | 1 Authenticate | MCP identity | Plugin OAuth (preferred), `auth.login`, or `projects.create_project_anonymous` |
 | 2 Project | Workspace scope | `projects.get_projects` → pick id; or `projects.create_project` |
 | 3 Bind context | Tenant isolation | `context.project_id` on every batch (OAuth often defaults to ecosystem `1`) |
-| 3b Access model | Mutations allowed? | **User-scoped OAuth/PAT/bearer_token:** membership RBAC — set `context.project_id`; **`auth.get_profile.mutation_allowed`**. **Project-scoped API key JWT:** `auth.switch_project` + Bearer. |
+| 3b Access model | Mutations allowed? | **User-scoped OAuth/PAT/bearer_token:** membership RBAC — set `context.project_id`; **`auth.get_profile.mutation_allowed`**. **Project-scoped API key JWT:** `required_client_action=apply_bearer` means provide a bearer already authorized for the target; `auth.switch_project` cannot widen the key. |
 | **4 Work Graph route** | **Route → plan → verify (default for multi-step)** | Prompt **`agentstack_closed_loop_autonomy`** · recipe **`mcp_work_loop_v1`** · `agents.work_next` → follow `packet.next_action` — **before** domain CRUD or `discovery.search` shopping |
 
 ### Surgical loop wire budget (default `options.envelope=compact`)
@@ -87,7 +87,7 @@
 ```
 
 - **Working project (OAuth / user key / SPA password):** Device-code / Connect / password Bearer is usually **user-scoped** (`bearer_token`; JWT may show ecosystem `project_id=1`). Set top-level **`context.project_id`** to the tenant workspace; **`auth_surface.session_ready`** / **`mutation_allowed`** become true when membership allows — **no** `auth.switch_project` per hop. REST SPA uses the same rule: one Bearer + **`X-Project-ID`**.
-- **Project-bound API keys** pin `project_id` in the token — use **`auth.switch_project`** + update Bearer when changing tenant, or keep `context.project_id` aligned with JWT.
+- **Project-bound API keys** pin `project_id` in the token. To target another project, provide a credential already authorized there; `auth.switch_project` cannot widen a project-pinned key. For ordinary user-scoped selection, set `context.project_id` and rely on membership checks. Use `auth.switch_project` only for an explicitly required handoff after target membership and live credential eligibility are confirmed.
 - **Reference previous step:** In `params`, use `{ "from": "stepId.result.path.to.field" }` (e.g. `"p1.result.project_id"`).
 - **Reference context:** Use `{ "from": "context.project_id" }` for request context (project_id, user_id, etc.).
 - **Conditional step:** Add `"if": { "equals": [ { "from": "pay.result.status" }, "success" ] }` to run a step only when the condition holds.
