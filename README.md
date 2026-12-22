@@ -4,6 +4,8 @@
 [![MCP actions](https://img.shields.io/badge/MCP-714%20actions-8B5CF6)](https://agentstack.tech/mcp/actions)
 [![Work Graph](https://img.shields.io/badge/Work%20Graph-one%20next%20step-06b6d4)](https://agentstack.tech/work-graph)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-agentstacktech-agentstack-f5abd998/badge.svg)](https://www.tensorblock.co/mcp/servers/github-agentstacktech-agentstack-f5abd998)
+
 > After one bind, the agent does not shop the catalog. **Work Graph** hands it the next step. Live edits stay on the **safe circle**: write a copy, pass the checks, then publish.
 
 One MCP tool, `agentstack.execute`. The server holds the plan. Each turn is one action. Idle is a valid answer. Blocked names the unblock.
